@@ -372,6 +372,8 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         mGridView.setVerticalSpacing(mGridItemSpacingVertical);
         mGridView.setFocusable(true);
         setUpCardRecycling();
+        BaseGridView grid = mGridView;
+        grid.setOnUnhandledKeyListener(event -> BrowseGridFragmentHelperKt.moveGridFocus(grid, event));
         binding.rowsFragment.removeAllViews();
         binding.rowsFragment.addView(mGridViewHolder.view);
 

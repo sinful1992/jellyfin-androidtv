@@ -1,6 +1,7 @@
 package org.jellyfin.androidtv.ui.browsing
 
 import android.content.Context
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -10,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.Density
+import androidx.leanback.widget.BaseGridView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import java.util.UUID
@@ -43,6 +45,25 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
+
+fun BaseGridView.moveGridFocus(event: KeyEvent): Boolean {
+	if (event.action != KeyEvent.ACTION_DOWN) return false
+
+	val direction = when (event.keyCode) {
+		KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+		KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+		KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+		KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+
+		else -> return false
+	}
+
+	val focused = findFocus()
+		?.takeIf { it != this } ?: return false
+
+	val next = focusSearch(focused, direction) ?: return false
+	return next == focused || next.requestFocus(direction)
+}
 
 fun BrowseGridFragment.createSettingsVisibility() = MutableStateFlow(false)
 
