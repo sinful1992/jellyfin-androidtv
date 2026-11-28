@@ -1,5 +1,7 @@
 package org.jellyfin.androidtv.ui.browsing
 
+import android.content.Context
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.runtime.collectAsState
@@ -100,6 +102,37 @@ class ComposeGridLayout(
 internal fun isNewAnswer(state: LibraryGridState): Boolean = !state.loading && (state.totalItems >= 0 || state.error != null)
 
 /**
+ * Holds the library grid's ComposeView and measures it only in [onLayout], at this view's final size.
+ * A parent may measure a child more than once in one pass: the grid screen's RelativeLayout first
+ * measures its match_parent grid at the whole screen height (1074 px on a 1080p box), then at its real
+ * height (884 px). A lazy grid clamps its scroll to the end on each measure, so at the end of the list
+ * the taller pass scrolled the last line back under the bottom edge, and the real pass did not scroll
+ * it forward again (task 202: on every header info-line update after a move).
+ */
+internal class FinalSizeFrame(context: Context) : FrameLayout(context) {
+	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+		setMeasuredDimension(
+			getDefaultSize(suggestedMinimumWidth, widthMeasureSpec),
+			getDefaultSize(suggestedMinimumHeight, heightMeasureSpec),
+		)
+	}
+
+	override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+		val width = right - left
+		val height = bottom - top
+		for (i in 0 until childCount) {
+			val child = getChildAt(i)
+			if (child.visibility == View.GONE) continue
+			child.measure(
+				MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+				MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+			)
+			child.layout(0, 0, width, height)
+		}
+	}
+}
+
+/**
  * The Compose library grid of a BrowseGridFragment (task 200): its data ([LibraryGridSource]), what
  * it keeps while its view is gone ([LibraryGridMemory]) and the filter options the toolbar edits.
  * Lives as long as the fragment, not its view, so Back from details shows the same items at once.
@@ -190,7 +223,10 @@ class ComposeGridHost(
 			}
 		}
 		container.removeAllViews()
-		container.addView(view)
+		container.addView(FinalSizeFrame(container.context).apply {
+			layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+			addView(view)
+		})
 
 		answers?.cancel()
 		answers = viewOwner.lifecycleScope.launch {
