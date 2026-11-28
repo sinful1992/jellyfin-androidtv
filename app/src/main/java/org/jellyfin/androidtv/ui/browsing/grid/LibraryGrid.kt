@@ -180,8 +180,6 @@ fun LibraryGrid(
 	DisposableEffect(view, lifecycle, refocusIfLost) {
 		val listener = ViewTreeObserver.OnGlobalFocusChangeListener { old, new ->
 			if (new != null) return@OnGlobalFocusChangeListener
-			// Who cleared it, for the box log (test builds; release builds have no Timber tree).
-			Log.i(LogTag, "focus left the window (from ${old?.javaClass?.simpleName}); card ${memory.focusedIndex}", Throwable())
 			refocusIfLost("listener")
 		}
 		val resumeObserver = LifecycleEventObserver { _, event ->

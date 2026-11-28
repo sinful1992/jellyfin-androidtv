@@ -116,6 +116,13 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 	/** The hero row once loaded. The home screen draws it; the row in this list only holds the focus. */
 	val heroRow: StateFlow<HomeHeroRow?> get() = hero.rowState
 
+	/** How the list is tuned for row moves (task 203); read once, the switch is for test builds on the box. */
+	private val tuning by lazy {
+		homeGridTuning(resources.displayMetrics.heightPixels, readHomeTuningProperty()).also {
+			android.util.Log.i("HomeRowsFragment", "home list tuning $it")
+		}
+	}
+
 	override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
 		super.onViewCreated(view, savedInstanceState)
 
@@ -123,6 +130,9 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		// rows before it scroll out of the list's own bounds, where the list clips them.
 		verticalGridView?.apply {
 			setPadding(paddingLeft, 0, paddingRight, paddingBottom)
+			tuning.itemViewCacheSize?.let(::setItemViewCacheSize)
+			tuning.extraLayoutSpacePx?.let(::setExtraLayoutSpace)
+			tuning.itemPrefetch?.let { layoutManager?.isItemPrefetchEnabled = it }
 		}
 		rowTitleHeight = verticalGridView?.let(::measureRowTitle) ?: 0
 		rowsOverlap = (HomeRowsOverlap.value * resources.displayMetrics.density).roundToInt()
@@ -202,7 +212,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 					uniformAspect = false,
 					fixedAspectRatio = ImageHelper.ASPECT_RATIO_16_9.toFloat(),
 					quiet = true,
-				)
+				).apply { staggerBody = tuning.staggerBody }
 
 				// Add rows in order
 				// The hero loads its own title and inserts itself at the top once it has one, so a
@@ -568,3 +578,63 @@ internal fun heroStartFocusStep(selectedPosition: Int, heroReady: Boolean, heroH
 	!heroReady -> HeroStartFocus.Wait
 	else -> HeroStartFocus.Take
 }
+
+/**
+ * What the home list sets on its VerticalGridView and card presenter so a D-pad move between rows
+ * does not build the row it brings in inside that move's frame (task 203). A null leaves leanback's
+ * own default (the setter is not called).
+ */
+internal data class HomeGridTuning(
+	val itemViewCacheSize: Int?,
+	val extraLayoutSpacePx: Int?,
+	val itemPrefetch: Boolean?,
+	val staggerBody: Boolean,
+)
+
+/** The test-build switch read on the box: `adb shell setprop debug.jellyfin.home <spec>`, then restart the app. */
+internal const val HOME_TUNING_PROPERTY = "debug.jellyfin.home"
+
+/** Rows kept built when they scroll out, so Up after Down binds nothing: more than the home screen has. */
+private const val HOME_ROW_CACHE = 12
+
+/**
+ * The tuning for a screen [screenHeightPx] tall. [override] is the switch's value: empty or null = the
+ * default (rows kept, half a screen built beyond each edge); `off` = leanback's defaults; otherwise a
+ * comma list of `cache=N`, `extra=N` (px) or `extra=Ns` (N tenths of a screen), `prefetch=0|1`,
+ * `stagger=0|1` on top of the default. An unreadable entry is ignored.
+ */
+internal fun homeGridTuning(screenHeightPx: Int, override: String? = null): HomeGridTuning {
+	val spec = override?.trim().orEmpty()
+	if (spec == "off") return HomeGridTuning(null, null, null, false)
+	var tuning = HomeGridTuning(
+		itemViewCacheSize = HOME_ROW_CACHE,
+		extraLayoutSpacePx = (screenHeightPx.coerceAtLeast(0)) / 2,
+		itemPrefetch = null,
+		staggerBody = false,
+	)
+	for (entry in spec.split(',')) {
+		val key = entry.substringBefore('=', "").trim()
+		val value = entry.substringAfter('=', "").trim()
+		tuning = when (key) {
+			"cache" -> value.toIntOrNull()?.takeIf { it >= 0 }?.let { tuning.copy(itemViewCacheSize = it) }
+			"extra" -> when {
+				value.endsWith("s") -> value.dropLast(1).toIntOrNull()?.takeIf { it >= 0 }
+					?.let { tuning.copy(extraLayoutSpacePx = screenHeightPx.coerceAtLeast(0) * it / 10) }
+				else -> value.toIntOrNull()?.takeIf { it >= 0 }?.let { tuning.copy(extraLayoutSpacePx = it) }
+			}
+			"prefetch" -> when (value) { "0" -> tuning.copy(itemPrefetch = false); "1" -> tuning.copy(itemPrefetch = true); else -> null }
+			"stagger" -> when (value) { "0" -> tuning.copy(staggerBody = false); "1" -> tuning.copy(staggerBody = true); else -> null }
+			else -> null
+		} ?: tuning
+	}
+	return tuning
+}
+
+/** The switch's value, or null when it is unset or can't be read. */
+private fun readHomeTuningProperty(): String? = try {
+	Class.forName("android.os.SystemProperties")
+		.getMethod("get", String::class.java, String::class.java)
+		.invoke(null, HOME_TUNING_PROPERTY, "") as? String
+} catch (_: Exception) {
+	null
+}?.takeIf { it.isNotBlank() }
