@@ -220,7 +220,7 @@ class LastLineGeometryTest {
 			val screen = screen()
 			val state = LazyGridState()
 			val view = grid(state, count = 165)
-				host(screen, view, host)
+			host(screen, view, host)
 			settle(screen.root)
 			composed(state)
 			scrollToEnd(state)
