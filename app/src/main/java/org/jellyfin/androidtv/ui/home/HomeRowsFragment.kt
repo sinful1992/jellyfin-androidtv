@@ -619,7 +619,7 @@ internal fun homeGridTuning(screenHeightPx: Int, override: String? = null): Home
 			"cache" -> value.toIntOrNull()?.takeIf { it >= 0 }?.let { tuning.copy(itemViewCacheSize = it) }
 			"extra" -> when {
 				value.endsWith("s") -> value.dropLast(1).toIntOrNull()?.takeIf { it >= 0 }
-					?.let { tuning.copy(extraLayoutSpacePx = screenHeightPx.coerceAtLeast(0) * it / 10) }
+					?.let { tuning.copy(extraLayoutSpacePx = (screenHeightPx.coerceAtLeast(0).toLong() * it / 10).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) }
 				else -> value.toIntOrNull()?.takeIf { it >= 0 }?.let { tuning.copy(extraLayoutSpacePx = it) }
 			}
 			"prefetch" -> when (value) { "0" -> tuning.copy(itemPrefetch = false); "1" -> tuning.copy(itemPrefetch = true); else -> null }
