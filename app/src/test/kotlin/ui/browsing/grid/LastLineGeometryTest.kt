@@ -213,13 +213,41 @@ class LastLineGeometryTest {
 		assertEquals(endBottom(state), lastBottom(state))
 	}
 
+	/** A full last line (165 = 15 x 11, every column of the last line filled): cut straight in the container, whole in the frame. */
+	@Test
+	fun `a full last line is cut straight in the container and stays in view in a FinalSizeFrame`() {
+		for (host in Host.entries) {
+			val screen = screen()
+			val state = LazyGridState()
+			val view = grid(state, count = 165)
+				host(screen, view, host)
+			settle(screen.root)
+			composed(state)
+			scrollToEnd(state)
+			assertEquals("$host at the end", endBottom(state), lastBottom(state))
+			headerUpdate(screen, view)
+			pass(screen.root)
+			val after = lastBottom(state)
+			when (host) {
+				Host.Direct -> assertTrue("Direct: last line ends at $after, below the grid", after == null || after > endBottom(state))
+				Host.Frame -> assertEquals("Frame", endBottom(state), after)
+			}
+			// Every item of the last line is laid out and ends at the same y.
+			if (host == Host.Frame) {
+				val last = state.layoutInfo.visibleItemsInfo.filter { it.index >= 165 - COLUMNS }
+				assertEquals(COLUMNS, last.size)
+				assertEquals(1, last.map { it.offset.y + it.size.height }.distinct().size)
+			}
+		}
+	}
+
 	@Test
 	fun `a line in the middle keeps its position after the header update, in both hosts`() {
 		for (host in Host.entries) {
 			val screen = screen()
 			val state = LazyGridState()
 			val view = grid(state)
-		host(screen, view, host)
+			host(screen, view, host)
 			settle(screen.root)
 			composed(state)
 			runBlocking { state.scrollToItem(7 * COLUMNS, 100) }
