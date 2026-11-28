@@ -47,12 +47,13 @@ class HomeGridMovesTest {
 		const val OVERLAP = 112
 	}
 
-	/** One grid tuning: what the fix may set on the list (contract: HomeGridTuning). */
-	data class Tuning(val cacheSize: Int?, val extraLayoutSpace: Int?, val prefetch: Boolean?)
+	/** hero.84: the switch's `off`, no setter called. */
+	private val defaults = homeGridTuning(SCREEN_H, "off")
 
-	private val defaults = Tuning(null, null, null)
+	/** What hero.85 runs with the switch unset (candidate A). */
+	private val tuned = homeGridTuning(SCREEN_H)
 
-	private class Rows : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+	private class Rows(val rowHeight: Int) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 		val bindCount = IntArray(ROWS)
 		val created = mutableListOf<Int>()
 
@@ -62,7 +63,7 @@ class HomeGridMovesTest {
 		override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
 			val view = View(parent.context).apply {
 				isFocusable = true
-				layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (viewType == 0) 1 else ROW_H)
+				layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (viewType == 0) 1 else rowHeight)
 			}
 			return object : RecyclerView.ViewHolder(view) {}
 		}
@@ -74,13 +75,14 @@ class HomeGridMovesTest {
 
 	private class Home(val grid: VerticalGridView, val rows: Rows, val root: FrameLayout)
 
-	private fun home(tuning: Tuning): Home {
+	private fun home(tuning: HomeGridTuning, rowHeight: Int = ROW_H): Home {
 		val root = FrameLayout(activity)
 		val grid = VerticalGridView(activity)
-		val rows = Rows()
-		tuning.cacheSize?.let(grid::setItemViewCacheSize)
-		tuning.extraLayoutSpace?.let(grid::setExtraLayoutSpace)
-		tuning.prefetch?.let { grid.layoutManager?.isItemPrefetchEnabled = it }
+		val rows = Rows(rowHeight)
+		// As HomeRowsFragment.onViewCreated applies it.
+		tuning.itemViewCacheSize?.let(grid::setItemViewCacheSize)
+		tuning.extraLayoutSpacePx?.let(grid::setExtraLayoutSpace)
+		tuning.itemPrefetch?.let { grid.layoutManager?.isItemPrefetchEnabled = it }
 		grid.adapter = rows
 		root.addView(grid, FrameLayout.LayoutParams(SCREEN_W, LIST_H))
 		activity.setContentView(root)
@@ -123,7 +125,7 @@ class HomeGridMovesTest {
 	}
 
 	/** The selected row's top after each move of Down to the end then Up to the hero. */
-	private fun walk(tuning: Tuning): List<Int> {
+	private fun walk(tuning: HomeGridTuning): List<Int> {
 		val home = home(tuning)
 		val path = (1 until ROWS) + (ROWS - 2 downTo 0)
 		return path.map { to ->
@@ -132,7 +134,18 @@ class HomeGridMovesTest {
 		}
 	}
 
-	private val tuned = Tuning(cacheSize = 12, extraLayoutSpace = 2 * SCREEN_H, prefetch = true)
+	@Test
+	fun `the default tuning is cache 12 and half a screen, and off sets nothing`() {
+		assertEquals(HomeGridTuning(12, SCREEN_H / 2, null, false), tuned)
+		assertEquals(HomeGridTuning(null, null, null, false), defaults)
+	}
+
+	@Test
+	fun `every switch setting puts every row where hero_84 does`() {
+		for (spec in listOf("", "extra=20s", "extra=0", "cache=0", "cache=0,extra=0", "prefetch=0", "prefetch=1", "stagger=1")) {
+			assertEquals("spec '$spec'", walk(defaults), walk(homeGridTuning(SCREEN_H, spec)))
+		}
+	}
 
 	@Test
 	fun `defaults put each selected row where homeRowAlignment says`() {
@@ -163,12 +176,12 @@ class HomeGridMovesTest {
 		}
 	}
 
-	/** Rows a Down to [to] newly brings on screen that were not bound before it. */
+	/** Rows a move to [to] (Down or Up) newly brings on screen and (re)binds during the move itself. */
 	private fun boundInMove(home: Home, to: Int): List<Int> {
 		val before = home.rows.bindCount.copyOf()
 		val onBefore = visible(home.grid).toSet()
 		move(home, to)
-		return visible(home.grid).filter { it !in onBefore && before[it] == 0 }
+		return visible(home.grid).filter { it !in onBefore && home.rows.bindCount[it] > before[it] }
 	}
 
 	@Test
@@ -183,6 +196,37 @@ class HomeGridMovesTest {
 		val home = home(tuned)
 		val late = (1 until ROWS).flatMap { boundInMove(home, it) }
 		assertEquals(emptyList<Int>(), late)
+	}
+
+	/** Rows a Down brings in that were not bound before it, over a Down walk from the hero. */
+	private fun lateRows(tuning: HomeGridTuning, rowHeight: Int): List<Int> {
+		val home = home(tuning, rowHeight)
+		return (1 until ROWS).flatMap { boundInMove(home, it) }
+	}
+
+	@Test
+	fun `half a screen is enough while a card row is shorter than it`() {
+		// Code: 104 dp card + title; at the SK4's density well under 540 px. Pinned at the box's
+		// measured height tonight; here the range around it.
+		for (rowHeight in listOf(200, 330, 450, 530)) {
+			assertEquals("row $rowHeight px", emptyList<Int>(), lateRows(tuned, rowHeight))
+		}
+	}
+
+	@Test
+	fun `a tuned list still builds nothing in a move with Up from the bottom`() {
+		val home = home(tuned)
+		for (to in 1 until ROWS) move(home, to)
+		val late = (ROWS - 2 downTo 0).flatMap { boundInMove(home, it) }
+		assertEquals(emptyList<Int>(), late)
+	}
+
+	@Test
+	fun `defaults rebind a row inside an Up move after a Down walk`() {
+		val home = home(defaults)
+		for (to in 1 until ROWS) move(home, to)
+		val late = (ROWS - 2 downTo 0).flatMap { boundInMove(home, it) }
+		assertTrue("expected rebinds inside Up moves with the defaults", late.isNotEmpty())
 	}
 
 	@Test
