@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,24 +70,26 @@ class HomeFragment : Fragment() {
 		var rowsSupportFragment by remember { mutableStateOf<HomeRowsFragment?>(null) }
 
 		Box(modifier = Modifier.fillMaxSize()) {
-			HomeTop(rowsSupportFragment) { shown, panel ->
-				HomeBackdrop(item = shown)
+			// The top of the screen follows the focus through its own state, read only by the backdrop and the
+			// info block: a title change recomposes those two, not the toolbar and the rows' fragment around them.
+			val top = remember { HomeTopState() }
+			HomeTopFollower(rowsSupportFragment, top)
+			HomeTopBackdrop(top)
 
-				Column {
-					MainToolbar(MainToolbarActiveButton.Home)
+			Column {
+				MainToolbar(MainToolbarActiveButton.Home)
 
-					// The rows start inside the info block's empty button strip, and draw over it.
-					Box(modifier = Modifier.overlapBottom(HomeRowsOverlap)) { panel() }
+				// The rows start inside the info block's empty button strip, and draw over it.
+				Box(modifier = Modifier.overlapBottom(HomeRowsOverlap)) { HomeTopPanel(top) }
 
-					HomeRows(
-						rowsFocusRequester = rowsFocusRequester,
-						rowsSupportFragment = { rowsSupportFragment },
-						onFragment = { rowsSupportFragment = it },
-						modifier = Modifier
-							.fillMaxWidth()
-							.weight(1f),
-					)
-				}
+				HomeRows(
+					rowsFocusRequester = rowsFocusRequester,
+					rowsSupportFragment = { rowsSupportFragment },
+					onFragment = { rowsSupportFragment = it },
+					modifier = Modifier
+						.fillMaxWidth()
+						.weight(1f),
+				)
 			}
 		}
 	}
@@ -122,17 +125,13 @@ class HomeFragment : Fragment() {
 	}
 
 	/**
-	 * Works out what the top of the screen shows and hands it to [content], with the fixed info block
-	 * as `panel` for the content to place.
+	 * Works out what the top of the screen shows and writes it into [top].
 	 *
 	 * The hero's title while the hero row is the one selected; otherwise the focused card's, once the
-	 * focus has rested on it for [FollowFocusDelay].
+	 * focus has rested on it for [FollowFocusDelay]. Emits nothing, so its recompositions stay here.
 	 */
 	@Composable
-	private fun HomeTop(
-		rows: HomeRowsFragment?,
-		content: @Composable (shown: BaseItemDto?, panel: @Composable () -> Unit) -> Unit,
-	) {
+	private fun HomeTopFollower(rows: HomeRowsFragment?, top: HomeTopState) {
 		val heroRow by (rows?.heroRow ?: NoHeroRow).collectAsState()
 		val focusedItem by (rows?.focusedItem ?: NoFocusedItem).collectAsState()
 
@@ -145,8 +144,11 @@ class HomeFragment : Fragment() {
 		val heroActive = selection != null && heroSelected
 		val target = if (heroActive) selection?.item else focusedItem
 
-		var shown by remember { mutableStateOf<BaseItemDto?>(null) }
-		var info by remember { mutableStateOf<BaseItemDto?>(null) }
+		top.selection = selection
+		top.heroActive = heroActive
+		top.focus = focus
+		top.focused = focused
+
 		val heroWasActive = remember { booleanArrayOf(false) }
 		LaunchedEffect(target?.id, heroActive) {
 			// Rows wait for the focus to rest, and so do steps along the hero dots (holding Left/Right
@@ -156,20 +158,26 @@ class HomeFragment : Fragment() {
 			// is lit shows the new one at once, so OK never plays a title other than the one named.
 			val dotStep = heroActive && heroWasActive[0] && focus == HomeHeroFocus.Dots
 			heroWasActive[0] = heroActive
-			if (info != null && (!heroActive || dotStep)) delay(FollowFocusDelay)
-			shown = homeHeroNextShown(target, shown)
-			info = homeHeroNextInfo(target, info)
+			if (top.info != null && (!heroActive || dotStep)) delay(FollowFocusDelay)
+			top.shown = homeHeroNextShown(target, top.shown)
+			top.info = homeHeroNextInfo(target, top.info)
 		}
+	}
 
-		content(shown) {
-			HomeHeroPanel(
-				item = info,
-				selection = selection,
-				heroActive = heroActive,
-				focus = focus,
-				focused = focused,
-			)
-		}
+	@Composable
+	private fun HomeTopBackdrop(top: HomeTopState) {
+		HomeBackdrop(item = top.shown)
+	}
+
+	@Composable
+	private fun HomeTopPanel(top: HomeTopState) {
+		HomeHeroPanel(
+			item = top.info,
+			selection = top.selection,
+			heroActive = top.heroActive,
+			focus = top.focus,
+			focused = top.focused,
+		)
 	}
 
 	override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -194,4 +202,15 @@ private fun Modifier.overlapBottom(overlap: Dp) = layout { measurable, constrain
 	layout(placeable.width, (placeable.height - overlap.roundToPx()).coerceAtLeast(0)) {
 		placeable.place(0, 0)
 	}
+}
+
+/** What the top of the home screen shows; each field is read only where it is drawn. */
+@Stable
+internal class HomeTopState {
+	var shown by mutableStateOf<BaseItemDto?>(null)
+	var info by mutableStateOf<BaseItemDto?>(null)
+	var selection by mutableStateOf<HomeHeroSelection?>(null)
+	var heroActive by mutableStateOf(false)
+	var focus by mutableStateOf(HomeHeroFocus.Play)
+	var focused by mutableStateOf(false)
 }
