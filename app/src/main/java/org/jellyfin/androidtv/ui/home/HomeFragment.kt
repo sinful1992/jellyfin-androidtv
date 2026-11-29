@@ -73,6 +73,7 @@ class HomeFragment : Fragment() {
 			// The top of the screen follows the focus through its own state, read only by the backdrop and the
 			// info block: a title change recomposes those two, not the toolbar and the rows' fragment around them.
 			val top = remember { HomeTopState() }
+			// Before the panel: it writes the hero state the panel reads in the same composition pass.
 			HomeTopFollower(rowsSupportFragment, top)
 			HomeTopBackdrop(top)
 

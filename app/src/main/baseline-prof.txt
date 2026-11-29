@@ -1,0 +1,28 @@
+# App baseline profile (task 204, candidate G). Without it the release APK only carried the libraries' own rules,
+# so after a normal install the box's background speed-profile compile left the home screen's code to the JIT
+# (hero.84 on the SK4 Pro: 26 dropped frames in 21 row moves, 6 with the whole app compiled).
+# Home screen and the row/card code it runs on every Up/Down/Left/Right.
+HSPLorg/jellyfin/androidtv/ui/home/**->**(**)**
+Lorg/jellyfin/androidtv/ui/home/**;
+HSPLorg/jellyfin/androidtv/ui/presentation/**->**(**)**
+Lorg/jellyfin/androidtv/ui/presentation/**;
+HSPLorg/jellyfin/androidtv/ui/card/**->**(**)**
+Lorg/jellyfin/androidtv/ui/card/**;
+HSPLorg/jellyfin/androidtv/ui/itemhandling/**->**(**)**
+Lorg/jellyfin/androidtv/ui/itemhandling/**;
+HSPLorg/jellyfin/androidtv/ui/composable/**->**(**)**
+Lorg/jellyfin/androidtv/ui/composable/**;
+HSPLorg/jellyfin/androidtv/ui/shared/toolbar/**->**(**)**
+Lorg/jellyfin/androidtv/ui/shared/toolbar/**;
+HSPLorg/jellyfin/androidtv/ui/browsing/**->**(**)**
+Lorg/jellyfin/androidtv/ui/browsing/**;
+HSPLorg/jellyfin/androidtv/util/**->**(**)**
+Lorg/jellyfin/androidtv/util/**;
+# Leanback rows (VerticalGridView/HorizontalGridView, ListRowPresenter, focus and shadow helpers).
+HSPLandroidx/leanback/widget/**->**(**)**
+Landroidx/leanback/widget/**;
+HSPLandroidx/leanback/app/**->**(**)**
+Landroidx/leanback/app/**;
+# Image loading behind every card and the backdrop.
+HSPLcoil3/**->**(**)**
+Lcoil3/**;
