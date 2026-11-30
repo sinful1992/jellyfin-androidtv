@@ -59,16 +59,20 @@ fun TrackPreference.pick(tracks: Collection<MediaStreamTrack>, audioLanguage: St
 	// one, nor a full one for it: the next file without the same kind falls to the server default.
 	val sameForced = sameLanguage.filter { it.isForced == forced }
 
-	sameForced.firstOrNull { it.name.orEmpty().equals(title.orEmpty(), ignoreCase = true) && it.isSdh == sdh }
+	sameForced.filter { it.name.orEmpty().equals(title.orEmpty(), ignoreCase = true) && it.isSdh == sdh }
+		.let { exact -> exact.firstOrNull { it.isDefault } ?: exact.firstOrNull() }
 		?.let { return it.index }
 
 	val wanted = title.titleWords()
-	// maxWithOrNull keeps the first of equal candidates, so the file's own order breaks ties.
+	// The file's default flag breaks a tie before the file's order does (upstream 8284f5da7 prefers
+	// the server default among same-language subtitles; task 208). maxWithOrNull keeps the first of
+	// equal candidates, so the file's own order breaks what is left.
 	return sameForced.maxWithOrNull(
 		compareBy<MediaStreamTrack>(
 			{ track -> track.name.titleWords().count { it in wanted } },
 			{ track -> track.isSdh == sdh },
 			{ track -> track.codec.equals(codec, ignoreCase = true) },
+			{ track -> track.isDefault },
 		)
 	)?.index
 }

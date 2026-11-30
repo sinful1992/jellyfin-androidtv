@@ -48,6 +48,31 @@ private val scrapheapSubs = listOf(
 )
 
 class TrackPreferenceTests : FunSpec({
+	test("a tie in the carried language goes to the file's default track, not the first one (task 208)") {
+		// Carried from an episode whose English track had no title; here two untitled English tracks.
+		val carried = TrackPreference(language = "eng", codec = "subrip")
+		val subs = listOf(sub(3, "eng"), sub(4, "eng", default = true), sub(5, "spa"))
+		carried.pick(subs) shouldBe 4
+	}
+
+	test("with no default among the tied tracks the file's order still decides") {
+		val carried = TrackPreference(language = "eng", codec = "subrip")
+		carried.pick(listOf(sub(3, "eng"), sub(4, "eng"))) shouldBe 3
+	}
+
+	test("the default flag never beats a better title, SDH or codec match") {
+		val sdh = TrackPreference.of(sub(9, "eng", "SDH"))
+		sdh.pick(listOf(sub(3, "eng", default = true), sub(4, "eng", "SDH"))) shouldBe 4
+
+		val full = TrackPreference.of(sub(9, "eng", "Full"))
+		full.pick(listOf(sub(3, "eng", "Signs", default = true), sub(4, "eng", "Full"))) shouldBe 4
+	}
+
+	test("a default track in another language is not picked") {
+		val carried = TrackPreference(language = "eng", codec = "subrip")
+		carried.pick(listOf(sub(3, "spa", default = true), sub(4, "eng"))) shouldBe 4
+	}
+
 	test("eng SDH picked in Stunt Cat lands on index 6 in Scrapheap") {
 		TrackPreference.of(stuntCatSubs[0]).pick(scrapheapSubs) shouldBe 6
 	}
