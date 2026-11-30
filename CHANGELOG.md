@@ -5,6 +5,7 @@ Version `0.20.0-hero.N`, versionCode `2000NN`, tag `v0.20.0-hero.N`.
 Every commit that changes `app/` adds its line here, under `Unreleased` until the build is tagged.
 
 ## Unreleased
+- A remote Play of an episode from a phone or the web no longer crashes the app on a long series (task 208, found on the SK4 with hero.88): the server sends the rest of the series (235 ids for Modern Family S1E16), and one items request with all ids plus the item fields (taken from upstream 8e59e81b6) passed the server's 8 KB request line and got HTTP 414, an uncaught error. The items are now fetched 100 ids per request, put back in the order the server sent, and a failed fetch shows "no playable items" instead of crashing; the start index and resume position follow the item the server asked to start on. Upstream has the same bug. Tests: ItemsByIdsTests 8.
 - Library and build updates from upstream (task 208): Gradle 9.9.2, Android Gradle plugin, androidx.lifecycle 2.11.1, navigation3-ui 1.2.2, work-runtime 2.12.0, kotlinx-serialization 1.13.0.
 - Needs Android 7.0 (API 24) or newer (task 208; upstream 8ed72824b): work-runtime 2.12.0 requires it. All our boxes and TVs run Android 9 or newer.
 - A carried audio or subtitle choice that ties between tracks of the same language now goes to the file's default track before the file's order (task 208; upstream 8284f5da7 prefers the server default among same-language subtitles in its old player). Title, SDH, forced and codec still decide first. Tests: TrackPreferenceTests +4.

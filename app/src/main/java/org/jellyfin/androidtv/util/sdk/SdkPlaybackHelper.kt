@@ -15,6 +15,7 @@ import org.jellyfin.androidtv.ui.playback.PlaybackLauncher
 import org.jellyfin.androidtv.util.PlaybackHelper
 import org.jellyfin.androidtv.util.apiclient.Response
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.exception.ApiClientException
 import org.jellyfin.sdk.api.client.extensions.instantMixApi
 import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.api.client.extensions.tvShowsApi
@@ -26,6 +27,7 @@ import org.jellyfin.sdk.model.api.ItemFilter
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.extensions.ticks
+import timber.log.Timber
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -273,15 +275,30 @@ class SdkPlaybackHelper(
 				userPreferences[UserPreferences.resumeSubtractDuration].toIntOrNull()?.seconds
 					?: Duration.ZERO
 
-			val items = withContext(Dispatchers.IO) {
-				val response by api.itemsApi.getItems(
-					ids = itemIds,
-					fields = ItemRepository.itemFields,
-				)
-				response.items
+			val items = try {
+				withContext(Dispatchers.IO) {
+					fetchByIds(itemIds, { it.id }) { chunk ->
+						val response by api.itemsApi.getItems(
+							ids = chunk,
+							fields = ItemRepository.itemFields,
+						)
+						response.items
+					}
+				}
+			} catch (e: ApiClientException) {
+				Timber.w(e, "Failed to fetch %d items to play", itemIds.size)
+				emptyList()
 			}
+			if (items.isEmpty()) {
+				Toast.makeText(context, R.string.msg_no_playable_items, Toast.LENGTH_LONG).show()
+				return@launch
+			}
+			// The start index counts in the list the server sent; an item it no longer returns shifts it.
+			val startIndex = index?.let { requested -> itemIds.getOrNull(requested) }
+				?.let { startId -> items.indexOfFirst { it.id == startId } }
+				?.takeIf { it >= 0 } ?: 0
 
-			val pos = position?.ticks ?: items[0].userData?.playbackPositionTicks?.ticks?.minus(
+			val pos = position?.ticks ?: items[startIndex].userData?.playbackPositionTicks?.ticks?.minus(
 				resumeSubtractDuration
 			) ?: Duration.ZERO
 
@@ -291,7 +308,7 @@ class SdkPlaybackHelper(
 				pos.inWholeMilliseconds.toInt(),
 				// PlaybackLauncher decides for itself whether a player is already open.
 				false,
-				index ?: 0,
+				startIndex,
 				shuffle,
 			)
 		}
