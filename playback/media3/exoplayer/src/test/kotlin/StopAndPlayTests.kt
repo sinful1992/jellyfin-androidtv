@@ -177,52 +177,56 @@ class StopAndPlayTests {
 		assertEquals(emptyList<String>(), endedStreams)
 	}
 
-	// Task 211: "White America" (5:24) showed the 29.8 s skit before it as its length. The next song
-	// is prepared behind the playing one, so moving to it changes no timeline, and the duration was
-	// only read on a timeline change.
-	private fun runUntilTimelineKnown(windows: Int) = runMainLooperUntil {
-		val timeline = backend.exoPlayer.currentTimeline
-		timeline.windowCount == windows && (0 until windows).none { timeline.getWindow(it, androidx.media3.common.Timeline.Window()).isPlaceholder }
+	// Task 211: "White America" (5:24) showed the 29.8 s skit before it as its length. Once both
+	// items are in the playlist and loaded, moving between them changes no timeline, and the duration
+	// was only read on a timeline change. Each item is made current once first, so its timeline is
+	// known without waiting for the player to preload it (that wait timed out on GitHub's runner).
+	private fun runUntilCurrentLoaded(index: Int, durationMs: Long) = runMainLooperUntil {
+		(backend.exoPlayer.currentMediaItemIndex == index && backend.exoPlayer.duration == durationMs) ||
+			backend.exoPlayer.playerError != null
 	}
 
-	@Test
-	fun theNextPreparedItemReportsItsOwnDuration() {
+	private fun skitThenSong(): Pair<QueueEntry, QueueEntry> {
 		val skit = entry("skit", seconds = 1)
 		val song = entry("song", seconds = 3)
 		backend.prepareItem(skit)
 		backend.playItem(skit)
 		backend.play()
-		runUntilLoaded()
+		runUntilCurrentLoaded(0, 1000L)
 		backend.prepareItem(song)
-		runUntilTimelineKnown(2)
-		assertEquals(1000L, backend.getPositionInfo().duration.inWholeMilliseconds)
-
 		backend.playItem(song)
-		run(backend.exoPlayer).untilPendingCommandsAreFullyHandled()
-
-		assertEquals(1, backend.exoPlayer.currentMediaItemIndex)
-		assertEquals(3000L, backend.getPositionInfo().duration.inWholeMilliseconds)
+		runUntilCurrentLoaded(1, 3000L)
+		assertEquals(null, backend.exoPlayer.playerError)
+		return skit to song
 	}
 
 	@Test
-	fun goingBackToThePreviousItemReportsItsDurationAgain() {
-		val skit = entry("skit", seconds = 1)
-		val song = entry("song", seconds = 3)
-		backend.prepareItem(skit)
-		backend.playItem(skit)
-		// Playing, as in the app: paused, the player may never load the item queued behind (CI timed out here).
-		backend.play()
-		runUntilLoaded()
-		backend.prepareItem(song)
-		runUntilTimelineKnown(2)
-		backend.playItem(song)
-		run(backend.exoPlayer).untilPendingCommandsAreFullyHandled()
+	fun goingBackToALoadedItemReportsItsOwnDuration() {
+		val (skit, _) = skitThenSong()
 
 		backend.playItem(skit)
 		run(backend.exoPlayer).untilPendingCommandsAreFullyHandled()
 
 		assertEquals(0, backend.exoPlayer.currentMediaItemIndex)
 		assertEquals(1000L, backend.getPositionInfo().duration.inWholeMilliseconds)
+	}
+
+	@Test
+	fun movingOnToALoadedItemReportsItsOwnDuration() {
+		val (skit, song) = skitThenSong()
+		val outro = entry("outro", seconds = 2)
+		backend.prepareItem(outro)
+		backend.playItem(outro)
+		runUntilCurrentLoaded(2, 2000L)
+		backend.playItem(skit)
+		run(backend.exoPlayer).untilPendingCommandsAreFullyHandled()
+
+		// The skit's next song, as in the album: every item loaded, so no timeline changes on the way.
+		backend.playItem(song)
+		run(backend.exoPlayer).untilPendingCommandsAreFullyHandled()
+
+		assertEquals(1, backend.exoPlayer.currentMediaItemIndex)
+		assertEquals(3000L, backend.getPositionInfo().duration.inWholeMilliseconds)
 	}
 
 	@Test
