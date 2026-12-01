@@ -54,8 +54,8 @@ class StopAndPlayTests {
 		})
 	}
 
-	private fun entry(name: String): QueueEntry {
-		val file = wav(folder.newFile("$name.wav"))
+	private fun entry(name: String, seconds: Int = 1): QueueEntry {
+		val file = wav(folder.newFile("$name.wav"), seconds)
 		return QueueEntry().apply {
 			mediaStream = PlayableMediaStream(
 				identifier = name,
@@ -177,10 +177,66 @@ class StopAndPlayTests {
 		assertEquals(emptyList<String>(), endedStreams)
 	}
 
-	/** A second of 16-bit mono silence at 8 kHz. */
-	private fun wav(file: File): File {
+	// Task 211: "White America" (5:24) showed the 29.8 s skit before it as its length. The next song
+	// is prepared behind the playing one, so moving to it changes no timeline, and the duration was
+	// only read on a timeline change.
+	private fun runUntilTimelineKnown(windows: Int) = runMainLooperUntil {
+		val timeline = backend.exoPlayer.currentTimeline
+		timeline.windowCount == windows && (0 until windows).none { timeline.getWindow(it, androidx.media3.common.Timeline.Window()).isPlaceholder }
+	}
+
+	@Test
+	fun theNextPreparedItemReportsItsOwnDuration() {
+		val skit = entry("skit", seconds = 1)
+		val song = entry("song", seconds = 3)
+		backend.prepareItem(skit)
+		backend.playItem(skit)
+		backend.play()
+		runUntilLoaded()
+		backend.prepareItem(song)
+		runUntilTimelineKnown(2)
+		assertEquals(1000L, backend.getPositionInfo().duration.inWholeMilliseconds)
+
+		backend.playItem(song)
+		run(backend.exoPlayer).untilPendingCommandsAreFullyHandled()
+
+		assertEquals(1, backend.exoPlayer.currentMediaItemIndex)
+		assertEquals(3000L, backend.getPositionInfo().duration.inWholeMilliseconds)
+	}
+
+	@Test
+	fun goingBackToThePreviousItemReportsItsDurationAgain() {
+		val skit = entry("skit", seconds = 1)
+		val song = entry("song", seconds = 3)
+		backend.prepareItem(skit)
+		backend.playItem(skit)
+		runUntilLoaded()
+		backend.prepareItem(song)
+		runUntilTimelineKnown(2)
+		backend.playItem(song)
+		run(backend.exoPlayer).untilPendingCommandsAreFullyHandled()
+
+		backend.playItem(skit)
+		run(backend.exoPlayer).untilPendingCommandsAreFullyHandled()
+
+		assertEquals(0, backend.exoPlayer.currentMediaItemIndex)
+		assertEquals(1000L, backend.getPositionInfo().duration.inWholeMilliseconds)
+	}
+
+	@Test
+	fun afterAStopTheDurationIsNotTheStoppedItems() {
+		backend.playItem(entry("song", seconds = 3))
+		runUntilLoaded()
+		backend.stop()
+		run(backend.exoPlayer).untilPendingCommandsAreFullyHandled()
+
+		assertEquals(0L, backend.getPositionInfo().duration.inWholeMilliseconds)
+	}
+
+	/** [seconds] of 16-bit mono silence at 8 kHz. */
+	private fun wav(file: File, seconds: Int = 1): File {
 		val sampleRate = 8000
-		val data = ByteArray(sampleRate * 2)
+		val data = ByteArray(sampleRate * 2 * seconds)
 		val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
 			put("RIFF".toByteArray()); putInt(36 + data.size); put("WAVE".toByteArray())
 			put("fmt ".toByteArray()); putInt(16); putShort(1); putShort(1)

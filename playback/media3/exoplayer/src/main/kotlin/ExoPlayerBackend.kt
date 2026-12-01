@@ -410,18 +410,24 @@ class ExoPlayerBackend(
 		override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
 			val queueEntry = mediaItem?.localConfiguration?.tag as? QueueEntry
 			audioPipeline.normalizationGain = queueEntry?.normalizationGain
+
+			// The next item is prepared behind the playing one, so moving to it changes no timeline.
+			refreshDuration()
 		}
 
-		override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-			val duration = exoPlayer.duration.takeUnless { it == C.TIME_UNSET }?.milliseconds
-			if (duration == lastKnownDuration) return
-			timedEventState.onDurationChange(exoPlayer, duration)
-			lastKnownDuration = duration
-		}
+		override fun onTimelineChanged(timeline: Timeline, reason: Int) = refreshDuration()
 
 		override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
 			timedEventState.onSeek(oldPosition.positionMs.milliseconds, newPosition.positionMs.milliseconds, lastKnownDuration ?: Duration.ZERO)
 		}
+	}
+
+	/** The duration of the current item, read again whenever the current item or its timeline changes. */
+	private fun refreshDuration() {
+		val duration = exoPlayer.duration.takeUnless { it == C.TIME_UNSET }?.milliseconds
+		if (duration == lastKnownDuration) return
+		timedEventState.onDurationChange(exoPlayer, duration)
+		lastKnownDuration = duration
 	}
 
 	override fun supportsStream(
