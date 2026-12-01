@@ -74,6 +74,9 @@ import kotlin.time.Duration.Companion.seconds
 class ExoPlayerBackend(
 	private val context: Context,
 	private val exoPlayerOptions: ExoPlayerOptions,
+	/** Tests only: wraps the audio sink the player gets. */
+	@VisibleForTesting
+	internal val audioSinkWrapper: (AudioSink) -> AudioSink = { it },
 ) : BasePlayerBackend() {
 	companion object {
 		const val TS_SEARCH_BYTES_LM = TsExtractor.TS_PACKET_SIZE * 1800
@@ -248,10 +251,12 @@ class ExoPlayerBackend(
 				} else {
 					super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
 				}
-				return when {
+				val formatSink = when {
 					sink == null || exoPlayerOptions.dtsHdOutput == DtsHdOutput.FULL -> sink
 					else -> DtsCoreAudioSink(sink, exoPlayerOptions.dtsHdOutput, DtsHdFallback(context))
 				}
+				// Outermost, so every sink below it is covered: music after a passthrough film (task 211).
+				return formatSink?.let { IdleAttributesAudioSink(audioSinkWrapper(it)) }
 			}
 		}.apply {
 			setEnableDecoderFallback(true)
