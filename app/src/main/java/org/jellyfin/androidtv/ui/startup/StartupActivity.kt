@@ -29,6 +29,7 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.auth.repository.SessionRepository
 import org.jellyfin.androidtv.auth.repository.SessionRepositoryState
 import org.jellyfin.androidtv.auth.repository.UserRepository
+import org.jellyfin.androidtv.data.repository.UserViewsRepository
 import org.jellyfin.androidtv.data.eventhandling.SocketHandler
 import org.jellyfin.androidtv.databinding.ActivityStartupBinding
 import org.jellyfin.androidtv.integration.LeanbackChannelWorker
@@ -69,6 +70,7 @@ class StartupActivity : FragmentActivity() {
 	private val navigationRepository: NavigationRepository by inject()
 	private val workManager: WorkManager by inject()
 	private val socketListener: SocketHandler by inject()
+	private val userViewsRepository: UserViewsRepository by inject()
 
 	private lateinit var binding: ActivityStartupBinding
 
@@ -152,7 +154,7 @@ class StartupActivity : FragmentActivity() {
 		}?.toUUIDOrNull()
 		val itemIsUserView = intent.getBooleanExtra(EXTRA_ITEM_IS_USER_VIEW, false)
 
-		Timber.i("Determining next activity (action=${intent.action}, itemId=$itemId, itemIsUserView=$itemIsUserView)")
+		Timber.i("Determining next activity (action=${intent.action}, itemId=$itemId, itemIsUserView=$itemIsUserView, music=${MusicLaunch.isMusicLaunch(intent)})")
 
 		// Update background worker
 		with(ProcessLifecycleOwner.get().lifecycleScope) {
@@ -189,6 +191,13 @@ class StartupActivity : FragmentActivity() {
 			}.getOrNull()
 			// Other item is requested
 			itemId != null -> Destinations.itemDetails(itemId)
+			// The remote's music key: the first music library, or home when there is none
+			MusicLaunch.isMusicLaunch(intent) -> runCatching {
+				MusicLaunch.pickMusicView(userViewsRepository.views.first())
+					?.let { ItemLauncherHelper.getUserViewDestination(it) }
+			}.onFailure { throwable ->
+				Timber.w(throwable, "Failed to open the music library for the music key")
+			}.getOrNull()
 			// No destination requested, use default
 			else -> null
 		}

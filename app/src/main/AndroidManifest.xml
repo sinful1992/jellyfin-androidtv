@@ -130,6 +130,18 @@
         <activity-alias
             android:name=".startup.StartupActivity"
             android:targetActivity=".ui.startup.StartupActivity" />
+        <!-- The remote's music key (KEYCODE_MUSIC) opens the music library -->
+        <activity-alias
+            android:name=".startup.MusicStartupActivity"
+            android:exported="true"
+            android:targetActivity=".ui.startup.StartupActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.APP_MUSIC" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Main application -->
         <activity
