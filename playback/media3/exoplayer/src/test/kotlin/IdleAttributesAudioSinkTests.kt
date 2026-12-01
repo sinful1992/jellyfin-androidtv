@@ -100,4 +100,30 @@ class IdleAttributesAudioSinkTests : FunSpec({
 		guard.reset()
 		verify { sink.configure(config); sink.play(); sink.reset() }
 	}
+
+	test("the other calls that rework the output are covered the same way: dropped while idle, thrown while configured") {
+		val calls: List<Pair<String, (AudioSink) -> Unit>> = listOf(
+			"session" to { it.setAudioSessionId(7) },
+			"virtual device" to { it.setVirtualDeviceId(3) },
+			"tunneling on" to { it.enableTunnelingV21() },
+			"tunneling off" to { it.disableTunneling() },
+			"output provider" to { it.setAudioOutputProvider(mockk(relaxed = true)) },
+		)
+		for ((name, call) in calls) {
+			val sink = inner()
+			every { sink.setAudioSessionId(any()) } throws refused()
+			every { sink.setVirtualDeviceId(any()) } throws refused()
+			every { sink.enableTunnelingV21() } throws refused()
+			every { sink.disableTunneling() } throws refused()
+			every { sink.setAudioOutputProvider(any()) } throws refused()
+			val guard = IdleAttributesAudioSink(sink)
+
+			call(guard)
+			guard.configure(config)
+			shouldThrow<IllegalStateException> { call(guard) }
+			guard.reset()
+			call(guard)
+			println("covered: $name")
+		}
+	}
 })
