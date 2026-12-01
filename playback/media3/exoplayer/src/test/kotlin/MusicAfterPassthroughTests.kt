@@ -67,14 +67,16 @@ class MusicAfterPassthroughTests {
 	@get:Rule
 	val folder = TemporaryFolder()
 
-	private var goneOutputSink: GoneOutputSink? = null
+	// The player builds one sink per audio renderer (MediaCodec, and FFmpeg when the extension is
+	// there), so every one is kept and the one the film played through is found by its format.
+	private val sinks = mutableListOf<GoneOutputSink>()
 	private lateinit var backend: ExoPlayerBackend
 	private val playStates = mutableListOf<PlayState>()
 
 	@Before
 	fun setUp() {
 		backend = ExoPlayerBackend(ApplicationProvider.getApplicationContext(), ExoPlayerOptions()) { sink ->
-			GoneOutputSink(sink).also { goneOutputSink = it }
+			GoneOutputSink(sink).also { sinks += it }
 		}
 		backend.setListener(object : PlayerBackendEventListener() {
 			override fun onPlayStateChange(state: PlayState) {
@@ -103,8 +105,10 @@ class MusicAfterPassthroughTests {
 	}
 
 	private fun runUntilSinkConfigured() = runMainLooperUntil {
-		goneOutputSink?.lastFormat != null || backend.exoPlayer.playerError != null
+		sinks.any { it.lastFormat != null } || backend.exoPlayer.playerError != null
 	}
+
+	private val refused get() = sinks.sumOf { it.attributesRefused }
 
 	@Test
 	fun musicStartsAfterAFilmWhoseOutputWentAway() {
@@ -112,13 +116,13 @@ class MusicAfterPassthroughTests {
 		backend.play()
 		runUntilLoaded()
 		runUntilSinkConfigured()
-		val sink = goneOutputSink!!
-		assertNotNull("the film never reached the audio sink, so this test proves nothing", sink.lastFormat)
+		val sink = sinks.firstOrNull { it.lastFormat != null }
+		assertNotNull("the film never reached an audio sink, so this test proves nothing (${sinks.size} sinks)", sink)
 
 		backend.stop()
 		run(backend.exoPlayer).untilPendingCommandsAreFullyHandled()
 		// The remote's Mute went to the soundbar: the film's passthrough output is no longer offered.
-		sink.goneFormat = sink.lastFormat
+		sink!!.goneFormat = sink.lastFormat
 		playStates.clear()
 
 		backend.playItem(entry("song", MediaType.Audio))
@@ -128,7 +132,7 @@ class MusicAfterPassthroughTests {
 
 		assertEquals(null, backend.exoPlayer.playerError)
 		assertFalse("play states: $playStates", PlayState.ERROR in playStates)
-		assertEquals("music attributes reached the sink and were refused once", 1, sink.attributesRefused)
+		assertEquals("music attributes reached the film's sink and were refused once (${sinks.size} sinks)", 1, refused)
 		assertEquals("song", (backend.exoPlayer.currentMediaItem?.localConfiguration?.tag as QueueEntry).mediaStream?.identifier)
 	}
 
@@ -145,7 +149,7 @@ class MusicAfterPassthroughTests {
 		backend.play()
 		runUntilLoaded()
 
-		assertEquals(0, goneOutputSink!!.attributesRefused)
+		assertEquals(0, refused)
 		assertEquals(null, backend.exoPlayer.playerError)
 	}
 
