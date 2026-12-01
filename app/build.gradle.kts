@@ -164,6 +164,11 @@ android {
 
 	testOptions.unitTests.all {
 		it.useJUnitPlatform()
+		// One JVM per test class, two at a time: in one JVM the suite runs out of heap on GitHub's
+		// runner (task 211, run 46687087426) and LibraryGridFocusTests hangs after FinalSizeFrameTests (task 208).
+		it.forkEvery = 1
+		it.maxParallelForks = 2
+		it.maxHeapSize = "1g"
 	}
 	// Robolectric view tests (task 168) read the app's layouts, drawables and colour selectors.
 	testOptions.unitTests.isIncludeAndroidResources = true
