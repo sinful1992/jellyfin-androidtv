@@ -210,6 +210,8 @@ class StopAndPlayTests {
 		val song = entry("song", seconds = 3)
 		backend.prepareItem(skit)
 		backend.playItem(skit)
+		// Playing, as in the app: paused, the player may never load the item queued behind (CI timed out here).
+		backend.play()
 		runUntilLoaded()
 		backend.prepareItem(song)
 		runUntilTimelineKnown(2)
