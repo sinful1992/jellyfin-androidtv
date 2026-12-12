@@ -3,13 +3,14 @@ package org.jellyfin.androidtv.ui.browsing
 import androidx.leanback.widget.HeaderItem
 import androidx.leanback.widget.ListRow
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.constant.ChangeTriggerType
 import org.jellyfin.androidtv.data.querying.GetSpecialsRequest
 import org.jellyfin.androidtv.data.repository.ItemRepository
 import org.jellyfin.androidtv.ui.itemhandling.BaseRowItem
 import org.jellyfin.androidtv.ui.itemhandling.ItemRowAdapter
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
-import org.jellyfin.androidtv.ui.presentation.GridButtonPresenter
+import org.jellyfin.androidtv.ui.presentation.SeasonTilePresenter
 import org.jellyfin.androidtv.util.apiclient.EmptyResponse
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFilter
@@ -90,7 +91,7 @@ class GenericFolderFragment : EnhancedBrowseFragment() {
 		if (mFolder.type == BaseItemKind.SEASON) addSeasonsRow()
 	}
 
-	// Every season as a text button, the current one marked, directly under the episodes so one
+	// Every season as a tile, the current one marked, directly under the episodes so one
 	// press down reaches it while focus still opens on the episodes. One request with the
 	// card-only field set; a show with a single season gets no row. The series gets no row of its
 	// own: moving between seasons replaces this page (see launchItem), so Back lands on the series.
@@ -104,8 +105,9 @@ class GenericFolderFragment : EnhancedBrowseFragment() {
 		)
 
 		val rowsAdapter = mRowsAdapter
-		val presenter = GridButtonPresenter(150, 48, mFolder.id)
+		val presenter = SeasonTilePresenter(mFolder.id)
 		val seasonsAdapter = ItemRowAdapter(requireContext(), seasons, 100, false, true, presenter, rowsAdapter)
+		seasonsAdapter.setReRetrieveTriggers(arrayOf(ChangeTriggerType.TvPlayback))
 		val row = ListRow(HeaderItem(getString(R.string.lbl_seasons)), seasonsAdapter)
 		rowsAdapter.add(minOf(1, rowsAdapter.size()), row)
 		seasonsAdapter.setRow(row)

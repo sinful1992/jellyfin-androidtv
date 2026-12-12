@@ -20,7 +20,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.leanback.widget.Presenter
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,14 +32,11 @@ import org.jellyfin.androidtv.ui.composable.item.cardFocusGrowthRoom
 import org.jellyfin.androidtv.ui.composable.item.cardFocusScale
 import org.jellyfin.androidtv.ui.composable.item.itemCardFocusRing
 import org.jellyfin.androidtv.ui.composable.item.rememberCardFocusScale
-import org.jellyfin.androidtv.ui.itemhandling.BaseRowItem
 import org.jellyfin.androidtv.ui.itemhandling.GridButtonBaseRowItem
-import java.util.UUID
 
 class GridButtonPresenter @JvmOverloads constructor(
 	private val width: Int = 110,
 	private val imageHeight: Int = 110,
-	private val selectedItemId: UUID? = null,
 ) : Presenter() {
 	private class ComposeViewWrapper(composeView: ComposeView) : FrameLayout(composeView.context) {
 		init {
@@ -62,15 +58,13 @@ class GridButtonPresenter @JvmOverloads constructor(
 	) : Presenter.ViewHolder(ComposeViewWrapper(composeView)) {
 		private val _button = MutableStateFlow<GridButton?>(null)
 		private val _focused = MutableStateFlow(false)
-		private val _selected = MutableStateFlow(false)
 
 		init {
 			composeView.setContent {
 				val button by _button.collectAsState()
 				val focused by _focused.collectAsState()
-				val selected by _selected.collectAsState()
 
-				button?.let { value -> Content(value, focused, selected) }
+				button?.let { value -> Content(value, focused) }
 			}
 
 			// Leanback no longer zooms anything (see card_scale_focus in dimens.xml), so a tile
@@ -81,25 +75,23 @@ class GridButtonPresenter @JvmOverloads constructor(
 			view.onFocusChangeListener = { _, focused -> _focused.value = focused }
 		}
 
-		fun bind(value: GridButton, selected: Boolean = false) {
+		fun bind(value: GridButton) {
 			_button.value = value
-			_selected.value = selected
 			_focused.value = view.isFocused
 		}
 
 		fun unbind() {
 			_button.value = null
-			_selected.value = false
 			_focused.value = false
 		}
 
 		@Composable
-		private fun Content(value: GridButton, focused: Boolean, selected: Boolean) {
+		private fun Content(value: GridButton, focused: Boolean) {
 			val shape = RoundedCornerShape(4.dp)
 
 			// The tile is held to the image height even when it has no image. Otherwise its height
 			// is whatever its tallest child comes to, and the scrim below is that child only while it
-			// is shown: a strip of text tiles shrank on the focused and the selected tile.
+			// is shown: a strip of text tiles shrank on the focused tile.
 			Box(
 				modifier = Modifier
 					.cardFocusGrowthRoom(rememberCardFocusScale())
@@ -107,7 +99,7 @@ class GridButtonPresenter @JvmOverloads constructor(
 					.heightIn(min = imageHeight.dp)
 					.cardFocusScale(focused)
 					.clip(shape)
-					.background(colorResource(if (selected) R.color.button_default_highlight_background else R.color.button_default_normal_background))
+					.background(colorResource(R.color.button_default_normal_background))
 					.itemCardFocusRing(focused = focused, shape = shape)
 			) {
 				if (value.imageRes != null) {
@@ -122,23 +114,17 @@ class GridButtonPresenter @JvmOverloads constructor(
 				// Over the image, under the label: the tile is mostly its label, and dimming that
 				// would take the word away rather than push the picture back. Sized to the image
 				// rather than to the tile, because matchParentSize does not survive the way leanback
-				// measures these rows. The selected tile is left
-				// undimmed: it has to stand out most when focus is on one of its neighbours.
-				if (!selected) {
-					ItemCardUnfocusedScrim(
-						focused = focused,
-						modifier = Modifier.size(width.dp, imageHeight.dp),
-					)
-				}
+				// measures these rows.
+				ItemCardUnfocusedScrim(
+					focused = focused,
+					modifier = Modifier.size(width.dp, imageHeight.dp),
+				)
 
 				Text(
 					text = value.text,
 					style = JellyfinTheme.typography.label.copy(
-						color = colorResource(if (selected) R.color.button_default_highlight_text else R.color.button_default_normal_text),
+						color = colorResource(R.color.button_default_normal_text),
 					),
-					// A strip of short tiles has to stay one height; the views tiles may wrap.
-					maxLines = if (selectedItemId != null) 1 else Int.MAX_VALUE,
-					overflow = TextOverflow.Ellipsis,
 					modifier = Modifier
 						.padding(15.dp, 10.dp)
 						.align(if (value.imageRes == null) Alignment.CenterStart else Alignment.BottomStart)
@@ -161,10 +147,6 @@ class GridButtonPresenter @JvmOverloads constructor(
 		when (item) {
 			is GridButtonBaseRowItem -> viewHolder.bind(item.gridButton)
 			is GridButton -> viewHolder.bind(item)
-			is BaseRowItem -> viewHolder.bind(
-				value = GridButton(0, item.getName(viewHolder.view.context).orEmpty()),
-				selected = selectedItemId != null && item.itemId == selectedItemId,
-			)
 		}
 	}
 

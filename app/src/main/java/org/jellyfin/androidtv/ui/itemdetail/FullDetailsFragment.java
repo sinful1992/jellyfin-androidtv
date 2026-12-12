@@ -64,6 +64,7 @@ import org.jellyfin.androidtv.ui.presentation.InfoCardPresenter;
 import org.jellyfin.androidtv.ui.presentation.MutableObjectAdapter;
 import org.jellyfin.androidtv.ui.presentation.MyDetailsOverviewRowPresenter;
 import org.jellyfin.androidtv.ui.presentation.PreselectedListRow;
+import org.jellyfin.androidtv.ui.presentation.SeasonTilePresenter;
 import org.jellyfin.androidtv.util.DateTimeExtensionsKt;
 import org.jellyfin.androidtv.util.ImageHelper;
 import org.jellyfin.androidtv.util.KeyProcessor;
@@ -118,6 +119,8 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
     private MutableObjectAdapter<Row> mRowsAdapter;
     private ItemRowAdapter mEpisodesAdapter;
     private PreselectedListRow mEpisodesRow;
+    private SeasonTilePresenter mSeasonTiles;
+    ItemRowAdapter mSeasonsAdapter;
 
     private MyDetailsOverviewRowPresenter mDorPresenter;
     private MyDetailsOverviewRow mDetailsOverviewRow;
@@ -230,6 +233,7 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
                             updateWatched();
                             loadSeriesFormats();
                             if (mEpisodesAdapter != null) mEpisodesAdapter.Retrieve();
+                            if (mSeasonsAdapter != null) mSeasonsAdapter.Retrieve();
                             mLastUpdated = Instant.now();
                             return null;
                         });
@@ -529,13 +533,20 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
     private void addSeasonsRow(MutableObjectAdapter<Row> adapter) {
         if (mBaseItem.getSeriesId() == null) return;
 
-        ItemRowAdapter seasonsAdapter = new ItemRowAdapter(requireContext(), BrowsingUtils.createSeasonsRequest(mBaseItem.getSeriesId()), new CardPresenter(true, 120), adapter);
+        mSeasonTiles = new SeasonTilePresenter(mBaseItem.getSeasonId());
+        ItemRowAdapter seasonsAdapter = new ItemRowAdapter(requireContext(), BrowsingUtils.createSeasonsRequest(mBaseItem.getSeriesId()), mSeasonTiles, adapter);
+        mSeasonsAdapter = seasonsAdapter;
         PreselectedListRow row = new PreselectedListRow(new HeaderItem(getString(R.string.lbl_seasons)), seasonsAdapter);
         adapter.add(row);
         seasonsAdapter.setRow(row);
+        final boolean[] firstLoad = {true};
         seasonsAdapter.setRetrieveFinishedListener(new EmptyResponse(getLifecycle()) {
             @Override
             public void onResponse() {
+                // A later Retrieve() only brings the counts up to date
+                if (!firstLoad[0]) return;
+                firstLoad[0] = false;
+
                 // One season has nothing to switch to
                 if (seasonsAdapter.size() < 2) {
                     adapter.remove(row);
@@ -631,7 +642,8 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
                 ItemRowAdapter nextUpAdapter = new ItemRowAdapter(requireContext(), BrowsingUtils.createSeriesGetNextUpRequest(mBaseItem.getId()), false, new CardPresenter(true, 130), adapter);
                 addItemRow(adapter, nextUpAdapter, 0, getString(R.string.lbl_next_up));
 
-                ItemRowAdapter seasonsAdapter = new ItemRowAdapter(requireContext(), BrowsingUtils.createSeasonsRequest(mBaseItem.getId()), new CardPresenter(), adapter);
+                ItemRowAdapter seasonsAdapter = new ItemRowAdapter(requireContext(), BrowsingUtils.createSeasonsRequest(mBaseItem.getId()), new SeasonTilePresenter(null, Integer.valueOf(1).equals(mBaseItem.getChildCount())), adapter);
+                mSeasonsAdapter = seasonsAdapter;
                 addItemRow(adapter, seasonsAdapter, 1, getString(R.string.lbl_seasons));
 
                 //Specials
@@ -1090,6 +1102,7 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
             }
             if (target != null && EpisodeNavigationKt.switchesSeason(mBaseItem, target)) {
                 showSeasonEpisodes(target.getId(), target.getName(), true);
+                if (mSeasonTiles != null) mSeasonTiles.setCurrentSeason(target.getId());
                 return;
             }
             itemLauncher.getValue().launch(rowItem, (ItemRowAdapter) ((ListRow) row).getAdapter(), requireContext());

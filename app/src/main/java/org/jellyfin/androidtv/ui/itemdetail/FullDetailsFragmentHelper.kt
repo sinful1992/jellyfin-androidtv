@@ -141,6 +141,7 @@ fun FullDetailsFragment.togglePlayed() {
 		)
 		mBaseItem = mBaseItem.copyWithUserData(userData)
 		mWatchedToggleButton?.isActivated = userData.played
+		mSeasonsAdapter?.Retrieve()
 
 		// Adjust resume
 		mResumeButton?.apply {
