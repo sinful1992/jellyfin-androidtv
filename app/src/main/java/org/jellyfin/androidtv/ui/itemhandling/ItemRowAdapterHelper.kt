@@ -46,9 +46,14 @@ import org.jellyfin.sdk.model.api.request.GetUpcomingEpisodesRequest
 import timber.log.Timber
 import kotlin.math.min
 
+/** The same library item, also when its watched state changed (equals compares that too) */
+internal fun isSameItem(old: Any, new: Any): Boolean =
+	old == new || (old is BaseRowItem && new is BaseRowItem && old.itemId != null && old.itemId == new.itemId)
+
 fun <T : Any> ItemRowAdapter.setItems(
 	items: Collection<T>,
 	transform: (T, Int) -> BaseRowItem?,
+	areItemsTheSame: (old: Any, new: Any) -> Boolean = { old, new -> old == new },
 ) {
 	Timber.i("Creating items from $itemsLoaded existing and ${items.size} new, adapter size is ${size()}")
 
@@ -70,7 +75,7 @@ fun <T : Any> ItemRowAdapter.setItems(
 		}
 	}
 
-	replaceAll(allItems)
+	replaceAll(allItems, areItemsTheSame)
 	itemsLoaded = allItems.size
 }
 
@@ -255,9 +260,12 @@ fun ItemRowAdapter.retrieveSeasons(api: ApiClient, query: GetSeasonsRequest) {
 				api.tvShowsApi.getSeasons(query).content
 			}
 
+			// Read again after playback: a season with a new count changes in its place. Taken out and put
+			// back instead, the row's selection would move on to the next season.
 			setItems(
 				items = response.items,
-				transform = { item, _ -> BaseItemDtoBaseRowItem(item) }
+				transform = { item, _ -> BaseItemDtoBaseRowItem(item) },
+				areItemsTheSame = ::isSameItem,
 			)
 
 			if (response.items.isEmpty()) removeRow()

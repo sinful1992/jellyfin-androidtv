@@ -58,13 +58,14 @@ class SeasonTileViewTests {
 		return views
 	}
 
+	// As wide as its tiles, like the app's scrolling row: a fixed width squeezes the last ones
 	private fun settle() = repeat(40) {
 		ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
 		strip.measure(
-			View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+			View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
 			View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
 		)
-		strip.layout(0, 0, 1920, 300)
+		strip.layout(0, 0, strip.measuredWidth, 300)
 	}
 
 	private fun picture(): Bitmap = Bitmap.createBitmap(1920, 300, Bitmap.Config.ARGB_8888).also {
@@ -78,8 +79,7 @@ class SeasonTileViewTests {
 
 	@Test
 	fun `number tiles are all one size, whatever they say`() {
-		// Twelve: what fits on the screen. This strip squeezes the rest, the app's row scrolls
-		val views = show(SeasonTilePresenter(UUID(0, 5)), fifteen.take(12))
+		val views = show(SeasonTilePresenter(UUID(0, 5)), fifteen)
 		assertEquals(1, views.map { it.width to it.height }.distinct().size)
 	}
 

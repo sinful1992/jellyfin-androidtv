@@ -17,6 +17,7 @@ import org.jellyfin.sdk.model.api.ItemFilter
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
+import org.jellyfin.sdk.model.api.request.GetSeasonsRequest
 import org.koin.android.ext.android.inject
 
 class GenericFolderFragment : EnhancedBrowseFragment() {
@@ -97,16 +98,14 @@ class GenericFolderFragment : EnhancedBrowseFragment() {
 	// own: moving between seasons replaces this page (see launchItem), so Back lands on the series.
 	private fun addSeasonsRow() {
 		val seriesId = mFolder.seriesId ?: mFolder.parentId ?: return
-		val seasons = GetItemsRequest(
+		val seasons = GetSeasonsRequest(
+			seriesId = seriesId,
 			fields = ItemRepository.browseFields,
-			parentId = seriesId,
-			includeItemTypes = setOf(BaseItemKind.SEASON),
-			sortBy = setOf(ItemSortBy.INDEX_NUMBER),
 		)
 
 		val rowsAdapter = mRowsAdapter
 		val presenter = SeasonTilePresenter(mFolder.id)
-		val seasonsAdapter = ItemRowAdapter(requireContext(), seasons, 100, false, true, presenter, rowsAdapter)
+		val seasonsAdapter = ItemRowAdapter(requireContext(), seasons, presenter, rowsAdapter)
 		seasonsAdapter.setReRetrieveTriggers(arrayOf(ChangeTriggerType.TvPlayback))
 		val row = ListRow(HeaderItem(getString(R.string.lbl_seasons)), seasonsAdapter)
 		rowsAdapter.add(minOf(1, rowsAdapter.size()), row)

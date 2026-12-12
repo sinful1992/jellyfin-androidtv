@@ -30,6 +30,8 @@ class SeasonTileTests : FunSpec({
 
 	test("the only season of a show keeps its name: a lone 1 says nothing") {
 		tile("Season 1", 1, only = true) shouldBe SeasonTile("Season 1", isNumber = false, unwatched = 5, watched = false)
+		// Selling Sunset: its one season is number 10
+		tile("Season 10", 10, only = true).title shouldBe "Season 10"
 	}
 
 	test("a season is watched only when the server says so and nothing is left") {
@@ -48,6 +50,9 @@ class SeasonTileTests : FunSpec({
 		val details = source("itemdetail/FullDetailsFragment.java")
 		Regex("createSeasonsRequest\\(").findAll(details).count() shouldBe 2
 		Regex("new SeasonTilePresenter\\(").findAll(details).count() shouldBe 2
+		// The series page is the one that still shows a lone season, so it has to say there is one
+		details shouldContain "new SeasonTilePresenter(null, Integer.valueOf(1).equals(mBaseItem.getChildCount()))"
+		details shouldContain "new SeasonTilePresenter(mBaseItem.getSeasonId())"
 		Regex("createSeasonsRequest\\([^;]*CardPresenter").containsMatchIn(details) shouldBe false
 	}
 
