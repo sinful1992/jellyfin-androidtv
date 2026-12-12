@@ -55,6 +55,7 @@ import org.jellyfin.androidtv.ui.base.Icon
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.composable.AsyncImage
+import org.jellyfin.androidtv.ui.itemdetail.FormatTag
 import org.jellyfin.androidtv.util.StartupTrace
 import org.jellyfin.androidtv.util.apiclient.getUrl
 import org.jellyfin.sdk.api.client.ApiClient
@@ -330,7 +331,7 @@ internal fun HeroMetaLine(
 	 * Format tags (Dolby Vision, TrueHD Atmos, 4K), drawn as outlined chips on a line of their own
 	 * under the facts: on one line with an episode, rating and Ends they run past the text column.
 	 */
-	formats: List<String> = emptyList(),
+	formats: List<FormatTag> = emptyList(),
 ) {
 	if (formats.isEmpty()) HeroFactsLine(meta, episodeName, trailing)
 	else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -338,12 +339,12 @@ internal fun HeroMetaLine(
 		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 			formats.forEach { format ->
 				Text(
-					text = format,
-					color = Color(0xFFE6E6E6),
+					text = format.text,
+					color = if (format.muted) Color(0x99E6E6E6) else Color(0xFFE6E6E6),
 					style = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.W500),
 					maxLines = 1,
 					modifier = Modifier
-						.border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
+						.border(1.dp, Color.White.copy(alpha = if (format.muted) 0.3f else 0.55f), RoundedCornerShape(3.dp))
 						.padding(horizontal = 4.5.dp, vertical = 1.dp),
 				)
 			}

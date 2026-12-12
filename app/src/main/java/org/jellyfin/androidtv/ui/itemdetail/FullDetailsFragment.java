@@ -228,6 +228,7 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
                                 showMoreButtonIfNeeded();
                             }
                             updateWatched();
+                            loadSeriesFormats();
                             if (mEpisodesAdapter != null) mEpisodesAdapter.Retrieve();
                             mLastUpdated = Instant.now();
                             return null;
@@ -428,6 +429,23 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
 
         updateInfo(detailsOverviewRow.getItem());
         addAdditionalRows(mRowsAdapter);
+        loadSeriesFormats();
+    }
+
+    /** A series page names the formats of the episode Play would start, which is fetched after the page is up. */
+    private void loadSeriesFormats() {
+        if (mBaseItem.getType() != BaseItemKind.SERIES) return;
+
+        final MyDetailsOverviewRow row = mDetailsOverviewRow;
+        FullDetailsFragmentHelperKt.getEpisodeToPlay(this, episode -> {
+            // Nothing found (offline, no episodes) keeps the tags the page has
+            if (episode == null || row != mDetailsOverviewRow) return null;
+
+            row.setPlaysEpisode(episode);
+            MyDetailsOverviewRowPresenter.ViewHolder viewHolder = mDorPresenter.getViewHolder();
+            if (viewHolder != null) viewHolder.setFormats(row);
+            return null;
+        });
     }
 
     public void setBaseItem(BaseItemDto item) {

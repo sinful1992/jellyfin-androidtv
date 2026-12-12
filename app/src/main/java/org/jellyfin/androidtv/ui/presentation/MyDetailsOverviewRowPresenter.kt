@@ -13,8 +13,9 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.ui.DetailRowView
 import org.jellyfin.androidtv.ui.home.HeroMetaLine
 import org.jellyfin.androidtv.ui.home.homeHeroMetaOf
+import org.jellyfin.androidtv.ui.itemdetail.FormatTag
 import org.jellyfin.androidtv.ui.itemdetail.MyDetailsOverviewRow
-import org.jellyfin.androidtv.ui.itemdetail.detailsPremiumFormats
+import org.jellyfin.androidtv.ui.itemdetail.detailsFormats
 import org.jellyfin.androidtv.util.InfoLayoutHelper
 import org.jellyfin.androidtv.util.MarkdownRenderer
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -32,7 +33,7 @@ class MyDetailsOverviewRowPresenter(
 		/** The details page's "Ends" time for the one-line meta, kept current by the page's clock. */
 		private var endsText by mutableStateOf<String?>(null)
 		private var metaItem by mutableStateOf<BaseItemDto?>(null)
-		private var metaFormats by mutableStateOf<List<String>>(emptyList())
+		private var metaFormats by mutableStateOf<List<FormatTag>>(emptyList())
 
 		/**
 		 * The one-line meta shown with the art: year, runtime, rating, stars, ends. Created once and
@@ -67,18 +68,14 @@ class MyDetailsOverviewRowPresenter(
 					binding.fdMainInfoRow.addView(metaView)
 				}
 				metaItem = row.item
-				// The chosen version's formats, so picking another version updates them.
-				metaFormats = detailsPremiumFormats(
-					row.item.mediaSources?.getOrNull(row.selectedMediaSourceIndex),
-					view.context::getString,
-				)
 				binding.fdGenreRow.text = row.item.genres?.take(DETAILS_GENRES_WITH_ART)?.joinToString(", ")
 			} else {
 				if (metaView.parent === binding.fdMainInfoRow) binding.fdMainInfoRow.removeView(metaView)
 				metaItem = null
-				InfoLayoutHelper.addInfoRow(view.context, row.item, row.item.mediaSources?.getOrNull(row.selectedMediaSourceIndex), binding.fdMainInfoRow, false)
 				binding.fdGenreRow.text = row.item.genres?.joinToString(" / ")
 			}
+
+			setFormats(row)
 
 			binding.infoTitle1.text = row.infoItem1?.label
 			binding.infoValue1.text = row.infoItem1?.value
@@ -106,6 +103,27 @@ class MyDetailsOverviewRowPresenter(
 
 				binding.fdButtonRow.addView(button)
 			}
+		}
+
+		/**
+		 * The formats of the file the page is about. Separate from [setItem] because a series learns
+		 * its episode after the page is up, and a full bind puts the buttons in again, which takes the
+		 * focus off them.
+		 */
+		fun setFormats(row: MyDetailsOverviewRow) {
+			val withArt = row.backdropUrl != null
+			if (withArt) metaFormats = detailsFormats(row.item.type, row.formatsSource, view.context::getString)
+			else InfoLayoutHelper.addInfoRow(view.context, row.item, row.formatsSource, binding.fdMainInfoRow, false)
+
+			// The tags are a second line under the facts. Everything from the genres down moves by that
+			// line and the title stays where it is: an episode's logo has no room above it. A series
+			// keeps the line free from the start, so the page does not jump when its tags arrive.
+			val tagsLine = withArt && (row.item.type == BaseItemKind.SERIES || metaFormats.isNotEmpty())
+			val extra = if (tagsLine) view.resources.getDimensionPixelSize(R.dimen.details_tags_line) else 0
+			binding.fdMainInfoRow.updateLayoutParams {
+				height = view.resources.getDimensionPixelSize(R.dimen.details_info_row) + extra
+			}
+			binding.guideTop.setGuidelineBegin(view.resources.getDimensionPixelSize(R.dimen.details_top) + extra)
 		}
 
 		/**

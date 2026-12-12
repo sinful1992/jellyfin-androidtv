@@ -45,6 +45,11 @@
     <dimen name="details_backdrop_height">470dp</dimen>
     <dimen name="details_main_end_with_art">420dp</dimen>
     <dimen name="details_main_start">170dp</dimen>
+    <!-- The details page's facts line, the line of format tags under it, and where the genres end
+         without that second line. -->
+    <dimen name="details_info_row">20sp</dimen>
+    <dimen name="details_tags_line">30dp</dimen>
+    <dimen name="details_top">180dp</dimen>
     <dimen name="details_main_start_with_art">56dp</dimen>
     <dimen name="details_main_end">240dp</dimen>
     <dimen name="details_title_end">50dp</dimen>

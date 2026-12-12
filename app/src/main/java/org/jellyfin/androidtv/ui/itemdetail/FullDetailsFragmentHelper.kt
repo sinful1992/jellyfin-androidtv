@@ -216,6 +216,13 @@ fun FullDetailsFragment.getNextUpEpisode(callback: (BaseItemDto?) -> Unit) {
 	}
 }
 
+/** The episode the series' Play button starts, from the first one again when all are watched */
+fun FullDetailsFragment.getEpisodeToPlay(callback: (BaseItemDto?) -> Unit) {
+	lifecycleScope.launch {
+		callback(getNextUpEpisode(allowRestart = true))
+	}
+}
+
 suspend fun FullDetailsFragment.getNextUpEpisode(allowRestart: Boolean = true): BaseItemDto? = try {
 	findNextUpEpisode(allowRestart)
 } catch (err: ApiClientException) {

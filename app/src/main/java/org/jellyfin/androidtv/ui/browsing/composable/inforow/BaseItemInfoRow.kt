@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -19,18 +20,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.ui.base.Text
-import org.jellyfin.androidtv.ui.composable.getResolutionName
+import org.jellyfin.androidtv.ui.itemdetail.allFormats
 import org.jellyfin.androidtv.util.sdk.getProgramSubText
 import org.jellyfin.androidtv.util.sdk.getSeasonEpisodeName
 import org.jellyfin.androidtv.util.sdk.isNew
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.MediaSourceInfo
-import org.jellyfin.sdk.model.api.MediaStream
-import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.SeriesStatus
-import org.jellyfin.sdk.model.api.VideoRangeType
-import org.jellyfin.sdk.model.api.Video3dFormat
 import org.jellyfin.sdk.model.extensions.ticks
 import org.koin.compose.koinInject
 import java.time.LocalDateTime
@@ -39,9 +36,6 @@ import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import kotlin.math.ceil
 import kotlin.time.Duration
-
-/** The channel layout that is assumed, and so is never worth a chip of its own. */
-private const val AudioChannelLayoutStereo = "STEREO"
 
 @Composable
 fun InfoRowDate(
@@ -158,135 +152,20 @@ fun InfoRowSeasonEpisode(item: BaseItemDto) {
 	}
 }
 
-private fun List<MediaStream>.getDefault(type: MediaStreamType, defaultIndex: Int? = null): MediaStream? {
-	if (defaultIndex != null) {
-		val byIndex = getOrNull(defaultIndex)
-		if (byIndex?.type == type) return byIndex
-	}
-
-	return firstOrNull { it.type == type }
-}
-
+/**
+ * What the file is at full strength, what it merely offers (subtitles) at half. The details page
+ * draws the same list, so a show has the same tags on both.
+ */
 @Composable
 fun InfoRowMediaDetails(mediaSource: MediaSourceInfo) {
-	val videoStream = mediaSource.mediaStreams?.getDefault(MediaStreamType.VIDEO)
-	val audioStream = mediaSource.mediaStreams?.getDefault(MediaStreamType.AUDIO, mediaSource.defaultAudioStreamIndex)
-	val hasSdhSubtitleStream = mediaSource.mediaStreams?.any { it.type == MediaStreamType.SUBTITLE && it.isHearingImpaired } == true
-	val hasCcSubtitleStream = mediaSource.mediaStreams?.any { it.type == MediaStreamType.SUBTITLE && !it.isHearingImpaired } == true
+	val resources = LocalResources.current
 
-	// A chip is a claim about this file that could have been otherwise. Everything is SDR and
-	// stereo unless it says so, and spending a chip to say the ordinary thing costs the same
-	// attention as saying a useful one — five identical pills in a row are five equals, and a row
-	// of equals ranks nothing. So the ordinary cases are dropped below, and what is left is graded:
-	// what the file *is* at full strength, what it merely *offers* at half.
-
-	// Subtitles
-	if (hasSdhSubtitleStream) {
+	allFormats(mediaSource, resources::getString).forEach { tag ->
 		InfoRowItem(
 			contentDescription = null,
-			colors = InfoRowColors.Muted,
+			colors = if (tag.muted) InfoRowColors.Muted else InfoRowColors.Default,
 		) {
-			Text(stringResource(R.string.indicator_subtitles_hearing_impaired))
-		}
-	}
-
-	if (hasCcSubtitleStream) {
-		InfoRowItem(
-			contentDescription = null,
-			colors = InfoRowColors.Muted,
-		) {
-			Text(stringResource(R.string.indicator_subtitles))
-		}
-	}
-
-	// Video resolution
-	if (videoStream?.width != null && videoStream.height != null) {
-		val resolution = getResolutionName(
-			width = videoStream.width ?: 0,
-			height = videoStream.height ?: 0,
-			interlaced = videoStream.isInterlaced,
-		)
-
-		InfoRowItem(
-			contentDescription = null,
-			colors = InfoRowColors.Default,
-		) {
-			Text(resolution)
-		}
-	}
-
-	if (mediaSource.video3dFormat != null) {
-		InfoRowItem(
-			contentDescription = null,
-			colors = InfoRowColors.Default,
-		) {
-			Text(stringResource(R.string.lbl_3d))
-		}
-	}
-
-	// Video range. Plain SDR is left out — it is what every file is unless it says otherwise, so
-	// the chip only ever confirms the assumption the viewer already made. The Dolby Vision cases
-	// keep their SDR chip, where it is not the assumption but the half of a two-part answer.
-	val videoRangeNames: Set<String> = when (videoStream?.videoRangeType) {
-		VideoRangeType.SDR -> emptySet()
-		VideoRangeType.HDR10 -> setOf(stringResource(R.string.hdr10))
-		VideoRangeType.HDR10_PLUS -> setOf(stringResource(R.string.hdr10_plus))
-		VideoRangeType.HLG -> setOf(stringResource(R.string.hlg))
-		VideoRangeType.DOVI -> setOf(stringResource(R.string.dolby_vision))
-		VideoRangeType.DOVI_WITH_HDR10 -> setOf(stringResource(R.string.dolby_vision), stringResource(R.string.hdr10))
-		VideoRangeType.DOVI_WITH_HLG -> setOf(stringResource(R.string.dolby_vision), stringResource(R.string.hlg))
-		VideoRangeType.DOVI_WITH_SDR -> setOf(stringResource(R.string.dolby_vision), stringResource(R.string.sdr))
-		VideoRangeType.DOVI_WITH_EL -> setOf(stringResource(R.string.dolby_vision_with_el))
-		VideoRangeType.DOVI_WITH_HDR10_PLUS -> setOf(stringResource(R.string.dolby_vision), stringResource(R.string.hdr10_plus))
-		VideoRangeType.DOVI_WITH_ELHDR10_PLUS -> setOf(stringResource(R.string.dolby_vision_with_el), stringResource(R.string.hdr10_plus))
-		VideoRangeType.DOVI_INVALID -> setOf(stringResource(R.string.dolby_vision))
-		else -> emptySet()
-	}
-	videoRangeNames.forEach {
-		InfoRowItem(contentDescription = null, colors = InfoRowColors.Default) { Text(it) }
-	}
-	// Audio stream
-	val audioCodecName = when {
-		audioStream?.profile?.contains("Dolby Atmos", ignoreCase = true) == true -> {
-			when (audioStream?.codec?.uppercase()) {
-				"EAC3" -> stringResource(R.string.eac3_atmos)
-				"TRUEHD" -> stringResource(R.string.truehd_atmos)
-				else -> stringResource(R.string.dolby_atmos)
-			}
-		}
-		audioStream?.profile?.contains("DTS:X", ignoreCase = true) == true -> stringResource(R.string.dts_x)
-		audioStream?.profile?.let {
-		    it.contains("DTS:HD", ignoreCase = true) ||
-			    it.contains("DTS-HD", ignoreCase = true)
-		} == true -> stringResource(R.string.dts_hd)
-		else -> when (audioStream?.codec?.uppercase()) {
-			"DCA" -> stringResource(R.string.dca)
-			"AC3" -> stringResource(R.string.ac3)
-			"EAC3" -> stringResource(R.string.eac3)
-			"TRUEHD" -> stringResource(R.string.truehd)
-			else -> audioStream?.codec?.uppercase()
-		}
-	}
-	if (!audioCodecName.isNullOrBlank()) {
-		InfoRowItem(
-			contentDescription = null,
-			colors = InfoRowColors.Default,
-		) {
-			Text(audioCodecName)
-		}
-	}
-
-	// Audio channel layout. Stereo goes the way of SDR: it is the floor, not a feature. Mono stays,
-	// because on a library of ripped-from-anywhere files it is the one layout worth being warned
-	// about before you sit down.
-	val audioChannelLayout = audioStream?.channelLayout?.uppercase()
-		?.takeUnless { it == AudioChannelLayoutStereo }
-	if (!audioChannelLayout.isNullOrBlank()) {
-		InfoRowItem(
-			contentDescription = null,
-			colors = InfoRowColors.Default,
-		) {
-			Text(audioChannelLayout)
+			Text(tag.text)
 		}
 	}
 }
