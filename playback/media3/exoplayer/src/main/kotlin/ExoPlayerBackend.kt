@@ -15,7 +15,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
-import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
@@ -284,14 +283,7 @@ class ExoPlayerBackend(
 			.setLoadControl(loadControl)
 			.setRenderersFactory(renderersFactory)
 			.setTrackSelector(trackSelector.apply {
-				setParameters(buildUponParameters().apply {
-					setAudioOffloadPreferences(
-						TrackSelectionParameters.AudioOffloadPreferences.DEFAULT.buildUpon().apply {
-							setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
-						}.build()
-					)
-					setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)
-				})
+				setParameters(buildUponParameters().applyPlayerDefaults())
 			})
 			.setMediaSourceFactory(mediaSourceFactory)
 			.setPauseAtEndOfMediaItems(true)
