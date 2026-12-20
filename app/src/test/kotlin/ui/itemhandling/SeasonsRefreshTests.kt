@@ -78,8 +78,10 @@ class SeasonsRefreshTests {
 	@Test
 	fun `the seasons of all three pages are read that way`() {
 		val root = "src/main/java/org/jellyfin/androidtv/ui"
-		val read = File("$root/itemhandling/ItemRowAdapterHelper.kt").readText().substringAfter("fun ItemRowAdapter.retrieveSeasons(").substringBefore("\n}")
-		assertTrue(read.contains("areItemsTheSame = ::isSameItem"))
+		// The default for every list since task 271, so no list may bring its own
+		val helper = File("$root/itemhandling/ItemRowAdapterHelper.kt").readText()
+		assertEquals(1, Regex("areItemsTheSame: .*= ::isSameItem").findAll(helper).count())
+		assertFalse(helper.contains(Regex("areItemsTheSame = ")))
 		assertTrue(File("$root/browsing/GenericFolderFragment.kt").readText().contains("GetSeasonsRequest("))
 	}
 }

@@ -220,7 +220,17 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     public void onDestroyView() {
         super.onDestroyView();
 
+        unbindGrid();
         binding = null;
+    }
+
+    /** Lets go of leanback's grid, its cards and its hold on the adapter. The Compose grid has no view holder here. */
+    private void unbindGrid() {
+        if (mGridViewHolder == null) return;
+
+        if (mGridView != null) mGridView.setOnChildViewHolderSelectedListener(null);
+        mGridPresenter.onUnbindViewHolder(mGridViewHolder);
+        mGridViewHolder = null;
         mGridView = null;
     }
 
@@ -368,6 +378,8 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             // off screen and their staggered pictures (CardPresenter BodyStagger) arrive unseen.
             mGridView.setExtraLayoutSpace(getResources().getDisplayMetrics().heightPixels / 4);
         }
+        // With list animations on, leanback 1.0.0 asks for card -1 when a card above the visible part goes (task 271)
+        mGridView.setAnimateChildLayout(false);
         mGridView.setHorizontalSpacing(mGridItemSpacingHorizontal);
         mGridView.setVerticalSpacing(mGridItemSpacingVertical);
         mGridView.setFocusable(true);
@@ -787,6 +799,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
 
         if (mImageType != imageType || mPosterSizeSetting != posterSizeSetting || mGridDirection != gridDirection || mDirty) {
             determiningPosterSize = true;
+            unbindGrid();
 
             mImageType = imageType;
             mPosterSizeSetting = posterSizeSetting;

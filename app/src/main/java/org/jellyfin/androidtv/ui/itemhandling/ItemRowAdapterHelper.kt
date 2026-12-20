@@ -48,7 +48,7 @@ internal fun isSameItem(old: Any, new: Any): Boolean =
 fun <T : Any> ItemRowAdapter.setItems(
 	items: Collection<T>,
 	transform: (T, Int) -> BaseRowItem?,
-	areItemsTheSame: (old: Any, new: Any) -> Boolean = { old, new -> old == new },
+	areItemsTheSame: (old: Any, new: Any) -> Boolean = ::isSameItem,
 ) {
 	Timber.i("Creating items from $itemsLoaded existing and ${items.size} new, adapter size is ${size()}")
 
@@ -260,7 +260,6 @@ fun ItemRowAdapter.retrieveSeasons(api: ApiClient, query: GetSeasonsRequest) {
 			setItems(
 				items = response.items,
 				transform = { item, _ -> BaseItemDtoBaseRowItem(item) },
-				areItemsTheSame = ::isSameItem,
 			)
 
 			if (response.items.isEmpty()) removeRow()
