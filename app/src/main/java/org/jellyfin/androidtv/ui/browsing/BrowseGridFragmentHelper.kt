@@ -15,6 +15,7 @@ import androidx.leanback.widget.BaseGridView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import java.util.UUID
+import java.util.function.Consumer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.constant.ImageType
 import org.jellyfin.androidtv.data.model.FilterOptions
+import org.jellyfin.androidtv.preference.LibraryPreferences
+import org.jellyfin.androidtv.preference.PreferencesRepository
 import org.jellyfin.androidtv.ui.browsing.grid.LibraryGrid
 import org.jellyfin.androidtv.ui.browsing.grid.LibraryGridMemory
 import org.jellyfin.androidtv.ui.browsing.grid.LibraryGridSource
@@ -45,6 +48,16 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import timber.log.Timber
+
+fun BrowseGridFragment.loadLibraryPreferences(
+	preferencesRepository: PreferencesRepository,
+	preferencesId: String,
+	onLoaded: Consumer<LibraryPreferences>,
+) {
+	viewLifecycleOwner.lifecycleScope.launch {
+		onLoaded.accept(preferencesRepository.loadLibraryPreferences(preferencesId))
+	}
+}
 
 fun BaseGridView.moveGridFocus(event: KeyEvent): Boolean {
 	if (event.action != KeyEvent.ACTION_DOWN) return false

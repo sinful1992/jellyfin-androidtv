@@ -151,16 +151,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         mFolder = Json.Default.decodeFromString(BaseItemDto.Companion.serializer(), getArguments().getString(Extras.Folder));
         mParentId = mFolder.getId();
         mainTitle = mFolder.getName();
-        libraryPreferences = preferencesRepository.getValue().getLibraryPreferences(Objects.requireNonNull(mFolder.getDisplayPreferencesId()));
-        mPosterSizeSetting = libraryPreferences.get(LibraryPreferences.Companion.getPosterSize());
-        mImageType = libraryPreferences.get(LibraryPreferences.Companion.getImageType());
-        mGridDirection = libraryPreferences.get(LibraryPreferences.Companion.getGridDirection());
         mCardFocusScale = getResources().getFraction(R.fraction.card_scale_focus, 1, 1);
-
-        if (mGridDirection.equals(GridDirection.VERTICAL))
-            setGridPresenter(new VerticalGridPresenter(FocusHighlight.ZOOM_FACTOR_LARGE, false));
-        else
-            setGridPresenter(new HorizontalGridPresenter());
 
         sortOptions = new HashMap<>();
         {
@@ -188,8 +179,6 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             }
         }
 
-        setDefaultGridRowCols(mPosterSizeSetting, mImageType);
-        setAutoCardGridValues();
         setupQueries();
         setupEventListeners();
     }
@@ -205,6 +194,35 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
+        if (libraryPreferences != null) {
+            showGrid();
+            return;
+        }
+
+        // Read from the server the first time in a session. Once read, this answers before it returns.
+        binding.title.setText(mainTitle);
+        binding.statusText.setText(R.string.loading);
+        BrowseGridFragmentHelperKt.loadLibraryPreferences(this, preferencesRepository.getValue(), Objects.requireNonNull(mFolder.getDisplayPreferencesId()), this::onLibraryPreferencesLoaded);
+    }
+
+    private void onLibraryPreferencesLoaded(LibraryPreferences preferences) {
+        libraryPreferences = preferences;
+        mPosterSizeSetting = libraryPreferences.get(LibraryPreferences.Companion.getPosterSize());
+        mImageType = libraryPreferences.get(LibraryPreferences.Companion.getImageType());
+        mGridDirection = libraryPreferences.get(LibraryPreferences.Companion.getGridDirection());
+
+        if (mGridDirection.equals(GridDirection.VERTICAL))
+            setGridPresenter(new VerticalGridPresenter(FocusHighlight.ZOOM_FACTOR_LARGE, false));
+        else
+            setGridPresenter(new HorizontalGridPresenter());
+
+        setDefaultGridRowCols(mPosterSizeSetting, mImageType);
+        setAutoCardGridValues();
+        binding.statusText.setText(null);
+        showGrid();
+    }
+
+    private void showGrid() {
         createGrid();
         loadGrid();
         addTools();
@@ -793,6 +811,12 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     public void onResume() {
         super.onResume();
 
+        // Still loading: onLibraryPreferencesLoaded shows the grid
+        if (libraryPreferences == null) {
+            justLoaded = false;
+            return;
+        }
+
         PosterSize posterSizeSetting = libraryPreferences.get(LibraryPreferences.Companion.getPosterSize());
         ImageType imageType = libraryPreferences.get(LibraryPreferences.Companion.getImageType());
         GridDirection gridDirection = libraryPreferences.get(LibraryPreferences.Companion.getGridDirection());
@@ -1116,12 +1140,6 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     }
 
     private void setupEventListeners() {
-        if (mGridPresenter != null) {
-            if (mGridPresenter instanceof HorizontalGridPresenter)
-                ((HorizontalGridPresenter) mGridPresenter).setOnItemViewClickedListener(mClickedListener);
-            else if (mGridPresenter instanceof VerticalGridPresenter)
-                ((VerticalGridPresenter) mGridPresenter).setOnItemViewClickedListener(mClickedListener);
-        }
         mClickedListener.registerListener(new ItemViewClickedListener());
         mSelectedListener.registerListener(new ItemViewSelectedListener());
 
