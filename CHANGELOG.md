@@ -5,6 +5,7 @@ Version `0.20.0-hero.N`, versionCode `2000NN`, tag `v0.20.0-hero.N`.
 Every commit that changes `app/` adds its line here, under `Unreleased` until the build is tagged.
 
 ## Unreleased
+- A ticked box or chosen option in Settings is blue instead of grey, and fades in (task 271, upstream e19027a47 and 19242b97c). Tests: SelectionControlColorTests 2 (drawn controls, both fail without it).
 - The Android screensaver stops loading pictures while it is not on screen (task 271, upstream ab6876392).
 - Opening a library for the first time no longer freezes the screen while its settings are read from the server (task 271, upstream 492e53a25): the page shows "Loading…" and builds its grid when they arrive. Settings already read this session are there at once, as before, without the library's name flashing up as the title. Holds for the Compose grid (Movies) and for coming back to a page that was still loading. Tests: LibraryPreferencesLoadTests 4.
 - The in-app screensaver starts again after switching user or leaving the app with Back (task 271, upstream 857ce194d): its timer ran in the scope of the first activity, which ends with it, while the timer's object lives on and is used by the next one. The screen was still kept on, so a still picture could stay up for hours. Tests: ScreensaverTimerTests 4 (2 fail without it).
