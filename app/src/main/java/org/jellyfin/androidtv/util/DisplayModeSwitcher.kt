@@ -103,8 +103,11 @@ class DisplayModeSwitcher(
 	 * Put the display in the mode [item] should play in: its own, or the default one when it wants
 	 * none (an earlier player's film mode must not carry over to a 29.97 show). Returns true when the
 	 * mode was changed.
+	 *
+	 * @param beforeSwitch runs only when the display is about to go to another mode for [item], still
+	 * in the old one. Returning false leaves the display as it is, for a player that is gone by then.
 	 */
-	suspend fun switchFor(item: BaseItemDto?): Boolean {
+	suspend fun switchFor(item: BaseItemDto?, beforeSwitch: suspend () -> Boolean = { true }): Boolean {
 		val currentId = display?.mode?.modeId ?: 0
 		val windowPreferred = activity.window?.attributes?.preferredDisplayModeId ?: 0
 		return when (val action = decide(targetFor(item), currentId, windowPreferred)) {
@@ -114,10 +117,7 @@ class DisplayModeSwitcher(
 				false
 			}
 
-			is Action.Switch -> {
-				apply(action.id)
-				true
-			}
+			is Action.Switch -> beforeSwitch().also { wanted -> if (wanted) apply(action.id) }
 
 			Action.Default -> {
 				owner = this

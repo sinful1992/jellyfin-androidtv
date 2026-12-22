@@ -15,6 +15,7 @@ import org.jellyfin.androidtv.preference.UserSettingPreferences
 import org.jellyfin.androidtv.preference.constant.BufferLength
 import org.jellyfin.androidtv.ui.browsing.MainActivity
 import org.jellyfin.androidtv.ui.playback.DataRefreshPlayerService
+import org.jellyfin.androidtv.ui.playback.LastVideoPlayerService
 import org.jellyfin.androidtv.ui.playback.MediaManager
 import org.jellyfin.androidtv.ui.playback.PlaybackLauncher
 import org.jellyfin.androidtv.ui.playback.VideoQueueManager
@@ -22,6 +23,7 @@ import org.jellyfin.androidtv.ui.playback.rewrite.RewriteMediaManager
 import org.jellyfin.androidtv.ui.playback.segment.MediaSegmentAction
 import org.jellyfin.androidtv.ui.playback.segment.MediaSegmentRepository
 import org.jellyfin.androidtv.util.AndroidVersion
+import org.jellyfin.androidtv.util.LastVideo
 import org.jellyfin.androidtv.util.profile.createDeviceProfile
 import org.jellyfin.playback.core.playbackManager
 import org.jellyfin.playback.core.plugin.playbackPlugin
@@ -40,6 +42,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 val playbackModule = module {
 	single { VideoQueueManager() }
+	single { LastVideo() }
 	single<MediaManager> { RewriteMediaManager(get(), get()) }
 
 	single { PlaybackLauncher(get(), get(), get(), get()) }
@@ -112,6 +115,7 @@ fun Scope.createPlaybackManager() = playbackManager(androidContext()) {
 	// Installed after the Jellyfin plugin, which owns the reporting this invalidates the app's
 	// caches for.
 	install(playbackPlugin { provide(DataRefreshPlayerService(get())) })
+	install(playbackPlugin { provide(LastVideoPlayerService(get(), ProcessLifecycleOwner.get().lifecycle)) })
 
 	// Options
 	val userSettingPreferences = get<UserSettingPreferences>()
