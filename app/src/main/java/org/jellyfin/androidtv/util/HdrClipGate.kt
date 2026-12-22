@@ -45,6 +45,9 @@ class LastVideo {
 	private var streamId: String? = null
 	private var hdr10 = false
 
+	/** Seen not playing: a new stream can arrive while the player still plays the one before it. */
+	private var waited = false
+
 	val wasHdr10: Boolean @Synchronized get() = hdr10
 
 	/** @param hdr10 whether the player receives this stream as HDR10. */
@@ -53,8 +56,10 @@ class LastVideo {
 		if (streamId != this.streamId) {
 			this.streamId = streamId
 			this.hdr10 = false
+			waited = false
 		}
-		if (playing) this.hdr10 = hdr10
+		if (!playing) waited = true
+		else if (waited) this.hdr10 = hdr10
 	}
 
 	/** The app left the screen: another app can play a video now. */
@@ -62,5 +67,6 @@ class LastVideo {
 	fun forget() {
 		streamId = null
 		hdr10 = false
+		waited = false
 	}
 }

@@ -35,6 +35,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** The player behind [HdrClip]: opened when created, on screen once [awaitFirstFrame] returns. */
 interface ClipPlayer {
@@ -52,7 +53,8 @@ interface ClipPlayer {
  * @param openPlayer opens the clip's player. It may wait, but must not suspend after creating it.
  * @param hold how long the clip stays after its first picture. The box needs about 0.5 s (task 277).
  * @param afterClose wait after closing it: the box leaves HDR10 about 1.5 s after a video ends.
- * @param limit longest time for opening and showing the clip.
+ * @param limit longest time for opening and showing the clip. The first picture has to come early
+ * enough for the whole [hold]: a shorter one may not reach the box, and would only cost time.
  */
 class HdrClip(
 	private val openPlayer: suspend () -> ClipPlayer,
@@ -93,15 +95,19 @@ class HdrClip(
 		active = true
 		log("clip start")
 		try {
-			val finished = withTimeoutOrNull(limit) {
+			val opening = TimeSource.Monotonic.markNow()
+			shown = withTimeoutOrNull(limit - hold) {
 				val opened = openPlayer()
 				player = opened
 				opened.awaitFirstFrame()
-				shown = true
-				log("clip first frame")
+				true
+			} ?: false
+			if (shown) {
+				log("clip first frame after ${opening.elapsedNow()}, held for $hold")
 				delay(hold)
-			} != null
-			if (!finished) log("clip not finished in $limit, shown=$shown")
+			} else {
+				log("clip dropped, no picture after ${opening.elapsedNow()}")
+			}
 		} catch (e: CancellationException) {
 			throw e
 		} catch (e: Exception) {

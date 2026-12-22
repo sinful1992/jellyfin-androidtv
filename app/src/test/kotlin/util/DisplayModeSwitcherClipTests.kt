@@ -2,14 +2,14 @@ package org.jellyfin.androidtv.util
 
 import android.app.Activity
 import android.app.Application
+import android.hardware.display.DisplayManager
 import android.view.Display
-import io.mockk.every
-import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.jellyfin.androidtv.preference.constant.RefreshRateSwitchingBehavior
 import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.MediaStream
-import org.jellyfin.sdk.model.api.MediaStreamType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,6 +18,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDisplayManager
+import org.robolectric.shadows.ShadowLooper
+import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -25,42 +28,44 @@ import kotlin.time.Duration.Companion.milliseconds
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class DisplayModeSwitcherClipTests {
-	private val real = Robolectric.buildActivity(Activity::class.java).setup().get()
-	private val calls = mutableListOf<String>()
-
-	private fun mode(id: Int, rate: Float) = mockk<Display.Mode> {
-		every { modeId } returns id
-		every { physicalWidth } returns 3840
-		every { physicalHeight } returns 2160
-		every { refreshRate } returns rate
+	/** Robolectric's activities have no display of their own on this SDK. */
+	class ScreenActivity : Activity() {
+		override fun getDisplay(): Display? = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
 	}
 
-	private fun switcher(currentId: Int = 1, behavior: RefreshRateSwitchingBehavior = RefreshRateSwitchingBehavior.SCALE_ON_TV): DisplayModeSwitcher {
-		val modes = arrayOf(mode(1, 60f), mode(2, 23.976f))
-		val display = mockk<Display> {
-			every { supportedModes } returns modes
-			every { mode } returns modes.first { it.modeId == currentId }
-		}
-		val activity = mockk<Activity> {
-			every { this@mockk.display } returns display
-			every { window } returns real.window
-			every { getSystemService(any<Class<*>>()) } returns null
-		}
+	private val activity = Robolectric.buildActivity(ScreenActivity::class.java).setup().get()
+	private val currentId = activity.display!!.mode.modeId
+	private val filmId = currentId + 1
+	private val calls = mutableListOf<String>()
+
+	private fun mode(id: Int, rate: Float) = Display.Mode::class.java
+		.getDeclaredConstructor(Int::class.java, Int::class.java, Int::class.java, Float::class.java)
+		.apply { isAccessible = true }
+		.newInstance(id, 3840, 2160, rate)
+
+	/** The display is in the first mode, at [currentRate]; the other one is a film's 23.976 Hz. */
+	private fun switcher(
+		currentRate: Float = 60f,
+		behavior: RefreshRateSwitchingBehavior = RefreshRateSwitchingBehavior.SCALE_ON_TV,
+	): DisplayModeSwitcher {
+		ShadowDisplayManager.setSupportedModes(activity.display!!.displayId, mode(currentId, currentRate), mode(filmId, 23.976f))
+		ShadowLooper.idleMainLooper()
 		return DisplayModeSwitcher(activity, behavior, modeTimeout = 10.milliseconds, settleDelay = Duration.ZERO)
 	}
 
+	/** Real items: mockk can't change classes inside Robolectric. */
 	private fun film(rate: Float?): BaseItemDto {
-		val video = mockk<MediaStream> {
-			every { type } returns MediaStreamType.VIDEO
-			every { width } returns 3840
-			every { height } returns 2160
-			every { realFrameRate } returns rate
-			every { averageFrameRate } returns rate
-		}
-		return mockk { every { mediaStreams } returns listOf(video) }
+		val video = Json.decodeFromString<MediaStream>(
+			"""
+			{"Type":"Video","Index":0,"Width":3840,"Height":2160,"RealFrameRate":$rate,"AverageFrameRate":$rate,
+			"IsInterlaced":false,"IsDefault":true,"IsForced":false,"IsHearingImpaired":false,"IsExternal":false,
+			"IsTextSubtitleStream":false,"SupportsExternalStream":false}
+			"""
+		)
+		return BaseItemDto(id = UUID.randomUUID(), type = BaseItemKind.MOVIE, mediaStreams = listOf(video))
 	}
 
-	private val preferred get() = real.window.attributes.preferredDisplayModeId
+	private val preferred get() = activity.window.attributes.preferredDisplayModeId
 
 	private fun DisplayModeSwitcher.play(rate: Float?, wanted: Boolean = true) = runBlocking {
 		switchFor(film(rate)) {
@@ -73,7 +78,7 @@ class DisplayModeSwitcherClipTests {
 	fun `the clip runs in the old mode, before the film's mode is asked for`() {
 		assertTrue(switcher().play(23.976f))
 		assertEquals(listOf("clip at 0"), calls)
-		assertEquals(2, preferred)
+		assertEquals(filmId, preferred)
 	}
 
 	@Test
@@ -84,7 +89,12 @@ class DisplayModeSwitcherClipTests {
 
 	@Test
 	fun `no clip without a rate change`() {
-		switcher(currentId = 2).play(23.976f)
+		switcher().play(23.976f)
+		assertEquals("the same film does get it with a change", 1, calls.size)
+		calls.clear()
+		activity.window.attributes = activity.window.attributes.apply { preferredDisplayModeId = 0 }
+
+		switcher(currentRate = 23.976f).play(23.976f)
 		switcher().play(59.94f)
 		switcher().play(null)
 		switcher(behavior = RefreshRateSwitchingBehavior.DISABLED).play(23.976f)

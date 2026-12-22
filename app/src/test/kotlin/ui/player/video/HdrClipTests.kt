@@ -104,17 +104,26 @@ class HdrClipTests : FunSpec({
 		events.shouldContainExactly("switch", "film")
 	}
 
-	test("a late first picture does not stretch the clip past the limit") {
+	test("a first picture too late for the whole hold drops the clip instead of showing it briefly") {
 		val took = measureTime {
-			clip(hold = 10.seconds, limit = 150.milliseconds) { FakePlayer(events, firstFrame = { delay(50) }) }.play() shouldBe true
+			clip(hold = 1.seconds, limit = 1100.milliseconds) { FakePlayer(events, firstFrame = { delay(600) }) }.play() shouldBe false
 		}
-		took shouldBeLessThan 2.seconds
-		events.shouldContainExactly("frame", "release")
+		took shouldBeLessThan 900.milliseconds
+		events.shouldContainExactly("release")
+	}
+
+	test("a clip that is shown is always held in full") {
+		val took = measureTime {
+			clip(hold = 300.milliseconds, limit = 2.seconds, afterClose = Duration.ZERO) {
+				FakePlayer(events, firstFrame = { delay(100) })
+			}.play() shouldBe true
+		}
+		took shouldBeGreaterThanOrEqualTo 390.milliseconds
 	}
 
 	test("Back during the clip closes it at once, with no switch and no film") {
 		var gone = false
-		val clip = clip(limit = 10.seconds, hold = 10.seconds) { FakePlayer(events) }
+		val clip = clip(limit = 20.seconds, hold = 10.seconds) { FakePlayer(events) }
 		coroutineScope {
 			val started = async(start = CoroutineStart.UNDISPATCHED) { start(clip) { gone } }
 			delay(50)
@@ -127,7 +136,7 @@ class HdrClipTests : FunSpec({
 	}
 
 	test("the app going to the background closes the clip, and the switch goes on as today") {
-		val clip = clip(limit = 10.seconds, hold = 10.seconds, afterClose = 10.seconds) { FakePlayer(events) }
+		val clip = clip(limit = 20.seconds, hold = 10.seconds, afterClose = 10.seconds) { FakePlayer(events) }
 		val took = measureTime {
 			coroutineScope {
 				val started = async(start = CoroutineStart.UNDISPATCHED) { start(clip) }
@@ -141,7 +150,7 @@ class HdrClipTests : FunSpec({
 	}
 
 	test("the player destroyed during the clip releases it and starts nothing") {
-		val clip = clip(limit = 10.seconds, hold = 10.seconds) { FakePlayer(events) }
+		val clip = clip(limit = 20.seconds, hold = 10.seconds) { FakePlayer(events) }
 		coroutineScope {
 			val job = launch(start = CoroutineStart.UNDISPATCHED) { start(clip) }
 			delay(50)

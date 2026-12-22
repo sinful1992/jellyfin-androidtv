@@ -6,6 +6,7 @@ import org.jellyfin.androidtv.ui.playback.record
 import org.jellyfin.androidtv.util.HdrClipGate.Decision
 import org.jellyfin.playback.core.mediastream.BasicMediaStream
 import org.jellyfin.playback.core.mediastream.MediaConversionMethod
+import org.jellyfin.playback.core.mediastream.MediaStream
 import org.jellyfin.playback.core.mediastream.MediaStreamAudioTrack
 import org.jellyfin.playback.core.mediastream.MediaStreamContainer
 import org.jellyfin.playback.core.mediastream.MediaStreamTrack
@@ -26,6 +27,12 @@ private val music = BasicMediaStream(
 	"song", MediaConversionMethod.None, MediaStreamContainer("flac"),
 	listOf<MediaStreamTrack>(MediaStreamAudioTrack(0, "flac", bitrate = 0, channels = 2, sampleRate = 44100)),
 )
+
+/** Loading, then playing, as every normal start goes. */
+private fun LastVideo.play(stream: MediaStream) {
+	record(stream, playing = false)
+	record(stream, playing = true)
+}
 
 class HdrClipGateTests : FunSpec({
 	test("only HDR10 and HDR10+ get the clip on the SK4, over every range the server knows") {
@@ -71,7 +78,7 @@ class HdrClipGateTests : FunSpec({
 	test("a Dolby Vision or SDR film after it takes that back, even when it never got to play") {
 		for (range in listOf("DOVI", "DOVI_WITH_HDR10", "DOVI_WITH_HDR10_PLUS", "SDR", "HLG", "UNKNOWN", "nonsense", null)) {
 			val last = LastVideo()
-			last.record(stream("a", "HDR10"), playing = true)
+			last.play(stream("a", "HDR10"))
 			last.record(stream("b", range), playing = false)
 			last.wasHdr10 shouldBe false
 			last.record(stream("b", range), playing = true)
@@ -80,20 +87,30 @@ class HdrClipGateTests : FunSpec({
 	}
 
 	test("a film the server converts is not trusted to be HDR10, a repacked one is") {
-		LastVideo().also { it.record(stream("a", "HDR10", MediaConversionMethod.Transcode), true) }.wasHdr10 shouldBe false
-		LastVideo().also { it.record(stream("a", "HDR10", MediaConversionMethod.Remux), true) }.wasHdr10 shouldBe true
+		LastVideo().also { it.play(stream("a", "HDR10", MediaConversionMethod.Transcode)) }.wasHdr10 shouldBe false
+		LastVideo().also { it.play(stream("a", "HDR10", MediaConversionMethod.Remux)) }.wasHdr10 shouldBe true
 	}
 
 	test("music in between changes nothing") {
 		val last = LastVideo()
-		last.record(stream("a", "HDR10"), playing = true)
+		last.play(stream("a", "HDR10"))
 		last.record(music, playing = true)
+		last.wasHdr10 shouldBe true
+	}
+
+	test("the next film in a queue does not count while the one before it still plays") {
+		val last = LastVideo()
+		last.play(stream("a", "DOVI"))
+		last.record(stream("b", "HDR10"), playing = true)
+		last.record(stream("b", "HDR10"), playing = true)
+		last.wasHdr10 shouldBe false
+		last.play(stream("b", "HDR10"))
 		last.wasHdr10 shouldBe true
 	}
 
 	test("the app leaving the screen forgets it, until the film really plays again") {
 		val last = LastVideo()
-		last.record(stream("a", "HDR10"), playing = true)
+		last.play(stream("a", "HDR10"))
 		last.forget()
 		last.wasHdr10 shouldBe false
 		last.record(stream("a", "HDR10"), playing = false)
