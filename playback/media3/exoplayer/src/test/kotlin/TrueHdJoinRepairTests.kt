@@ -25,10 +25,10 @@ import kotlin.random.Random
 private class Hole(val name: String, val run: IntRange, val sha: String)
 
 private val holes = listOf(
-	Hole("join-hole-0229", 132 until 256, "3dcef602a0f9a1396f90ed78fa46bdf7c23ae9c58e9affd564aea12cf5cf547b"),
-	Hole("join-hole-0406", 192 until 256, "e1aabc8fd9a3f472dc6d0935566e44bcc1653a1ab1fbbf60a16387d56f7d49bc"),
-	Hole("join-lost-cars", 261 until 383, "12b1d6baacf8ce78bec2ce640def20e2e622a6030fd6da4710249880e68a3fd3"),
-	Hole("rata-100m51s", 257 until 383, "ea6dcdf964519b95c906de1faadf91d2bbbddc55970b08c34ab329d32d37a52f"),
+	Hole("join-hole-0229", 132 until 256, "fe427cfc4436a25b4ca6714d0fcc4e85988f60936b3bac8e4d5b78fe7f14cd45"),
+	Hole("join-hole-0406", 192 until 256, "e69ad54518c4f626c643bea64ebf22b87cc54e76ed54c3eef18999f8d543a0a3"),
+	Hole("join-lost-cars", 261 until 383, "c7eaea94c4a5dd980e616f2f2b84a3bd57dfca32d62cb6bacaac917a5e7d356d"),
+	Hole("rata-100m51s", 257 until 383, "d397a7ee4807cbbe13565edaef5582aa6c801889e3f7f1b4f07c00fe453e1772"),
 )
 
 private fun sample(name: String) = checkNotNull(TrueHdJoinRepairTests::class.java.getResourceAsStream("/$name.thd")).use { it.readBytes() }
@@ -86,6 +86,7 @@ class TrueHdJoinRepairTests : FunSpec({
 		parse(ByteArray(0)).shouldBeNull()
 		parse(ByteArray(1)).shouldBeNull()
 		parse(join(split(good).drop(1))).shouldBeNull()
+		parse(good + good).shouldBeNull() // a second sync
 	}
 
 	for (hole in holes) {
@@ -154,6 +155,29 @@ class TrueHdJoinRepairTests : FunSpec({
 		repair(film.mapIndexed(retimed(300, -5000))).units.size shouldBe film.size
 		val short = film.take(261) + film.subList(382, film.size) // the sync comes one unit after the jump
 		repair(short).times shouldBe short.indices.map { it.toLong() }
+	}
+
+	for (hole in holes) test("repair: in ${hole.name} the filler has the film's own level, gain and rate, not the stored silence's") {
+		// From 0x8000 on, a directory entry has a second word with a gain update.
+		fun gains(u: ByteArray): List<Int> {
+			fun word(o: Int) = (u[o].toInt() and 0xFF shl 8) or (u[o + 1].toInt() and 0xFF)
+			var pos = if (TrueHdMatPacker.isMajorSync(u, 0)) 36 else 4 // a sync header of 32 bytes in all samples
+			return List(4) { (if (u[pos] < 0) word(pos + 2) else -1).also { gain -> pos += if (gain >= 0) 4 else 2 } }
+		}
+		val film = split(sample(hole.name))
+		val out = repair(film).units
+		hole.run.map { gains(out[it]) } shouldBe hole.run.map { gains(film[it]) }
+		hole.run.any { k -> gains(film[k]).any { it >= 0 } }.shouldBeTrue()
+		val first = hole.run.first
+		val sync = if (TrueHdMatPacker.isMajorSync(film[first], 0)) first else hole.run.last + 1
+		out[first].copyOfRange(4, 36).toList() shouldBe film[sync].copyOfRange(4, 36).toList()
+		stored.none { it.units[0].copyOfRange(4, 36).contentEquals(film[sync].copyOfRange(4, 36)) }.shouldBeTrue()
+		hole.run.filter { TrueHdMatPacker.isMajorSync(out[it], 0) } shouldBe listOf(first)
+	}
+
+	test("repair: a sync after the hole with a damaged level field is not copied") {
+		val film = split(sample("join-lost-cars"))
+		unchanged(film.mapIndexed { k, u -> if (k == 383) u.copyOf().also { it[25] = (it[25] + 1).toByte() } else u })
 	}
 
 	test("repair: held units are its own copies, whatever happens to the player's buffer") {

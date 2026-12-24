@@ -8,6 +8,7 @@ package org.jellyfin.playback.media3.exoplayer
  * way nothing up to the next major sync can be decoded. Every unit from the join on is held until that next one, whose
  * output timing says whether units are missing. If so, the held units are replaced one for one by silent ones with the
  * same input timing; the step in output timing then sits at the join, where it is allowed.
+ * Only the sound of those is ours: what a receiver may act on (peak rate, dialogue level, gain) stays the film's own.
  * Anything else (no unit missing, another stream format, a unit that can't be parsed) passes through untouched.
  *
  * Same output as task278/tools/fillrun.py in the team repo.
@@ -19,7 +20,7 @@ class TrueHdJoinRepair(
 	/** One access unit: [size] bytes of [data] from [offset], and the time it came with. */
 	class AccessUnit(val data: ByteArray, val offset: Int, val size: Int, val timeUs: Long)
 
-	/** Silent units of one stream format, starting with a major sync. */
+	/** Silent units of one stream format, the first one a major sync and the only one. */
 	class Silence private constructor(val units: List<ByteArray>) {
 		companion object {
 			/** The silent units in [track], or null when it isn't a run of units that pass all their own checks. */
@@ -33,6 +34,7 @@ class TrueHdJoinRepair(
 					pos += size
 				}
 				require(units.isNotEmpty() && isMajor(units[0], 0, units[0].size))
+				require(units.drop(1).none { isMajor(it, 0, it.size) })
 				val substreams = substreams(units[0])
 				require(units.all { unit -> isIntact(unit, substreams) && layout(unit, substreams).subs.all { it.checked } })
 				Silence(units)
@@ -129,12 +131,13 @@ class TrueHdJoinRepair(
 		val sync = isMajor(first, 0, first.size)
 		if (sync && !restartsEverywhere(first) || !restartsEverywhere(last)) return null
 
+		val header = (if (sync) first else last).let { it.copyOfRange(4, directoryStart(it, 0, it.size)) }
 		val base = output - held.size * samples
 		val out = held.mapIndexedTo(ArrayList()) { k, old ->
 			// Each restart header carries a check of the sound before it: the first keeps that of the sync it replaces.
 			// Where that sync is missing, the piece before has ended itself and zeros follow, as on a disc.
 			val checks = if (k > 0) null else if (sync) soundChecks(first) else IntArray(substreams)
-			var bytes = retime(silence.units[k], substreams, u16(old.data, old.offset + 2), base + k * samples, checks)
+			var bytes = retime(dressed(silence.units[k], old.bytes(), header, substreams), substreams, u16(old.data, old.offset + 2), base + k * samples, checks)
 			// The filler ends the way a disc ends a piece, so the sound before the next sync is not checked.
 			if (k == held.lastIndex) bytes = withEndMark(bytes, substreams)
 			AccessUnit(bytes, 0, bytes.size, old.timeUs)
@@ -241,6 +244,17 @@ class TrueHdJoinRepair(
 			return (parity shl 8) or (crc xor u8(sub, sub.size - 3))
 		}
 
+		/** Whether the sync header's own check sum (CRC-16, polynomial 0x2D) is right. */
+		private fun hasIntactHeader(sync: ByteArray): Boolean {
+			val end = directoryStart(sync, 0, sync.size)
+			var crc = 0
+			for (i in 4 until end - 4) {
+				crc = crc xor (u8(sync, i) shl 8)
+				repeat(8) { crc = if (crc and 0x8000 != 0) (crc shl 1 xor 0x2D) and 0xFFFF else crc shl 1 }
+			}
+			return crc xor u16(sync, end - 4) == u16(sync, end - 2)
+		}
+
 		private fun hasRestart(sub: ByteArray) = u8(sub, 0) shr 6 == 3
 
 		/** Length in bits of the restart header at the start of [sub], without its check sum. */
@@ -269,6 +283,7 @@ class TrueHdJoinRepair(
 		private fun isIntact(unit: ByteArray, substreams: Int): Boolean {
 			val layout = layout(unit, substreams)
 			if (headerNibble(unit, layout.directoryEnd) != u8(unit, 0) shr 4) return false
+			if (isMajor(unit, 0, unit.size) && !hasIntactHeader(unit)) return false
 			return layout.subs.all {
 				val sub = unit.copyOfRange(it.start, it.end)
 				(!it.checked || endChecks(sub) == u16(sub, sub.size - 2)) &&
@@ -281,6 +296,42 @@ class TrueHdJoinRepair(
 
 		private fun soundChecks(sync: ByteArray) =
 			layout(sync, substreams(sync)).subs.map { get8(sync.copyOfRange(it.start, it.end), SOUND_CHECK) }.toIntArray()
+
+		/**
+		 * The sound of [unit] with the film's own data around it: [header] when it is a major sync, and the second words
+		 * (gain updates) of [film]'s directory. Data after the substreams is left out.
+		 */
+		private fun dressed(unit: ByteArray, film: ByteArray, header: ByteArray, substreams: Int): ByteArray {
+			val layout = layout(unit, substreams)
+			layout(film, substreams) // throws when the film's directory doesn't fit in its unit
+			val out = ByteArray(unit.size + header.size + substreams * 2)
+			unit.copyInto(out, 0, 0, 4)
+			var size = 4
+			if (isMajor(unit, 0, unit.size)) {
+				header.copyInto(out, size)
+				size += header.size
+			}
+			var from = directoryStart(unit, 0, unit.size)
+			var extra = directoryStart(film, 0, film.size)
+			repeat(substreams) {
+				val word = u16(unit, from)
+				from += if (word and 0x8000 != 0) 4 else 2
+				val hasExtra = u16(film, extra) and 0x8000 != 0
+				put16(out, size, (word and 0x7FFF) or (if (hasExtra) 0x8000 else 0))
+				size += 2
+				if (hasExtra) {
+					put16(out, size, u16(film, extra + 2))
+					size += 2
+				}
+				extra += if (hasExtra) 4 else 2
+			}
+			val directoryEnd = size
+			unit.copyInto(out, size, layout.directoryEnd, layout.subs.last().end)
+			size += layout.subs.last().end - layout.directoryEnd
+			put16(out, 0, (size / 2) or (u8(out, 0) and 0xF0 shl 8))
+			putHeaderNibble(out, directoryEnd)
+			return out.copyOf(size)
+		}
 
 		/** [unit] with other timing, and in its restart headers other checks of the sound before when [checks] is given. */
 		private fun retime(unit: ByteArray, substreams: Int, input: Int, output: Int, checks: IntArray?): ByteArray {
