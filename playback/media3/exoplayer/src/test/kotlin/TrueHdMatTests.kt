@@ -21,7 +21,7 @@ import kotlin.random.Random
  * A synthetic TrueHD stream (48 kHz, 40 samples per access unit, a major sync every [SYNC_EVERY] units) with
  * splices where both the input timing and the output timing jump, like the joins on a seamless-branching disc.
  */
-private object Thd {
+internal object Thd {
 	const val UNIT = 128
 	const val SYNC_EVERY = 16
 	const val UNIT_US = 2500.0 / 3 // 40 samples at 48 kHz
@@ -79,7 +79,7 @@ private object Thd {
 }
 
 /** Fake inner sink that refuses buffers at random, as the real one does when its track is full. */
-private class InnerSink(seed: Int = 1, private val refuse: Double = 0.0) {
+internal class InnerSink(seed: Int = 1, private val refuse: Double = 0.0) {
 	val calls = ArrayList<String>()
 	val pts = ArrayList<Long>()
 	val bytes = ByteArrayOutputStream()
@@ -119,17 +119,17 @@ private class InnerSink(seed: Int = 1, private val refuse: Double = 0.0) {
 	} as AudioSink
 }
 
-private fun trueHd(rate: Int = 48_000) = AudioSink.AudioSinkConfig.Builder(
+internal fun trueHd(rate: Int = 48_000) = AudioSink.AudioSinkConfig.Builder(
 	Format.Builder().setSampleMimeType(MimeTypes.AUDIO_TRUEHD).setSampleRate(rate).setChannelCount(8).build()
 ).build()
 
-private fun pcm() = AudioSink.AudioSinkConfig.Builder(
+internal fun pcm() = AudioSink.AudioSinkConfig.Builder(
 	Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(C.ENCODING_PCM_16BIT)
 		.setSampleRate(48_000).setChannelCount(2).build()
 ).build()
 
 /** Feeds the stream in groups of [group] units, like ExoPlayer's TrueHD rechunker. */
-private fun feed(sink: AudioSink, data: ByteArray, startUs: Long, group: Int = 16) {
+internal fun feed(sink: AudioSink, data: ByteArray, startUs: Long, group: Int = 16) {
 	val units = Thd.units(data).toList()
 	units.chunked(group).forEachIndexed { chunkIndex, chunk ->
 		val from = chunk.first().first
@@ -142,7 +142,7 @@ private fun feed(sink: AudioSink, data: ByteArray, startUs: Long, group: Int = 1
 	}
 }
 
-private fun packAll(packer: TrueHdMatPacker, data: ByteArray): Pair<Int, ByteArray> {
+internal fun packAll(packer: TrueHdMatPacker, data: ByteArray): Pair<Int, ByteArray> {
 	val out = ByteArrayOutputStream()
 	var dropped = 0
 	for ((pos, size) in Thd.units(data)) {
@@ -157,7 +157,7 @@ private fun isPreamble(b: ByteArray, at: Int) =
 		b[at + 4].toInt() == 0x16 && b[at + 6] == 0xF0.toByte() && b[at + 7] == 0xEF.toByte()
 
 private const val GOLDEN_RATATOUILLE = "0d5b3a60cfa0ae4bbd7170444dd0334291fa2e0c828fdd7cb8a0c36e562eb9c0" // the packer at 4a7ecf941
-private fun sha256(b: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
+internal fun sha256(b: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
 
 class TrueHdMatTests : FunSpec({
 	val mat = TrueHdMatPacker.MAT_SIZE

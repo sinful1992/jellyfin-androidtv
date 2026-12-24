@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import org.jellyfin.playback.exoplayer.R
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -83,13 +84,19 @@ class TrueHdMatOutput(
  * Amlogic's HAL packs raw TrueHD itself, and its MAT encoder drops out wherever the stream's input timing jumps
  * (joins between the clips of a disc). The bursts go to the real sink as 16 bit, 8 channel, 192 kHz "PCM" so its frame
  * counting keeps the position, on a track that [TrueHdMatOutput] opens as IEC 61937.
+ *
+ * With [silences], units a decoder can't read after a bad join are replaced by silent ones first ([TrueHdJoinRepair]).
  */
 @OptIn(UnstableApi::class)
 class TrueHdMatAudioSink(
 	sink: AudioSink,
 	private val output: TrueHdMatOutput,
 	private val packer: TrueHdMatPacker = TrueHdMatPacker(),
+	silences: List<TrueHdJoinRepair.Silence> = emptyList(),
 ) : ForwardingAudioSink(sink) {
+	private val repair = TrueHdJoinRepair(silences) { timeUs, units ->
+		Log.i(TAG, "TrueHD join at ${timeUs % RENDERER_OFFSET_US / 1000} ms: $units unreadable units replaced by silence")
+	}
 	private var packing = false
 	private var burstUs = 0L
 	private var unitUs = 0.0
@@ -166,32 +173,37 @@ class TrueHdMatAudioSink(
 		while (pos + 4 <= data.size) {
 			val size = (((data[pos].toInt() and 0xF) shl 8) or (data[pos + 1].toInt() and 0xFF)) * 2
 			if (size < 8 || pos + size > data.size) break
-			if (!packer.pack(data, pos, size)) {
-				dropped = true
-			} else {
-				val unitTimeUs = presentationTimeUs + (index * unitUs).toLong()
-				if (nextBurstUs == C.TIME_UNSET) {
-					// The sink ramps the volume of a track's first 20 ms: let it ramp silence, not a burst.
-					nextBurstUs = unitTimeUs - burstUs
-					bursts.add(ByteBuffer.allocateDirect(TrueHdMatPacker.MAT_SIZE).order(ByteOrder.LITTLE_ENDIAN))
-					resync = unitTimeUs < burstUs
-				} else {
-					// A stretch that was dropped here or missing in the stream leaves a hole the sink must know about.
-					// Units sit up to about 80 ms around their time in the bursts, so small offsets are normal.
-					val packedToUs = nextBurstUs + bursts.size * burstUs
-					if (dropped || abs(packedToUs - unitTimeUs) > MAX_DRIFT_US) {
-						nextBurstUs += unitTimeUs - packedToUs
-						super.handleDiscontinuity()
-					}
-				}
-				dropped = false
-				while (true) {
-					val next = packer.pollBurst() ?: break
-					bursts.add(ByteBuffer.allocateDirect(next.size).order(ByteOrder.LITTLE_ENDIAN).apply { put(next); flip() })
-				}
-			}
+			val unitTimeUs = presentationTimeUs + (index * unitUs).toLong()
+			repair.push(TrueHdJoinRepair.AccessUnit(data, pos, size, unitTimeUs), ::packUnit)
 			pos += size
 			index++
+		}
+	}
+
+	private fun packUnit(unit: TrueHdJoinRepair.AccessUnit) {
+		if (!packer.pack(unit.data, unit.offset, unit.size)) {
+			dropped = true
+			return
+		}
+		val unitTimeUs = unit.timeUs
+		if (nextBurstUs == C.TIME_UNSET) {
+			// The sink ramps the volume of a track's first 20 ms: let it ramp silence, not a burst.
+			nextBurstUs = unitTimeUs - burstUs
+			bursts.add(ByteBuffer.allocateDirect(TrueHdMatPacker.MAT_SIZE).order(ByteOrder.LITTLE_ENDIAN))
+			resync = unitTimeUs < burstUs
+		} else {
+			// A stretch that was dropped here or missing in the stream leaves a hole the sink must know about.
+			// Units sit up to about 80 ms around their time in the bursts, so small offsets are normal.
+			val packedToUs = nextBurstUs + bursts.size * burstUs
+			if (dropped || abs(packedToUs - unitTimeUs) > MAX_DRIFT_US) {
+				nextBurstUs += unitTimeUs - packedToUs
+				super.handleDiscontinuity()
+			}
+		}
+		dropped = false
+		while (true) {
+			val next = packer.pollBurst() ?: break
+			bursts.add(ByteBuffer.allocateDirect(next.size).order(ByteOrder.LITTLE_ENDIAN).apply { put(next); flip() })
 		}
 	}
 
@@ -218,6 +230,16 @@ class TrueHdMatAudioSink(
 		super.setSkipSilenceEnabled(skipSilenceEnabled && !packing)
 	}
 
+	/** Called on every render pass until the inner sink took it, so what doesn't fit yet goes out on a later pass. */
+	override fun playToEndOfStream() {
+		if (packing) {
+			repair.release(::packUnit)
+			if (!drain()) return
+		}
+		super.playToEndOfStream()
+	}
+
+	// Units held by the repair don't count: nothing of them can play before the next sync arrives.
 	override fun hasPendingData(): Boolean = burst != null || bursts.isNotEmpty() || super.hasPendingData()
 
 	override fun flush() {
@@ -231,6 +253,7 @@ class TrueHdMatAudioSink(
 	}
 
 	private fun clear() {
+		repair.reset()
 		packer.reset()
 		bursts.clear()
 		burst = null
@@ -240,10 +263,23 @@ class TrueHdMatAudioSink(
 		dropped = false
 	}
 
-	private companion object {
-		const val BURST_FRAMES = TrueHdMatPacker.MAT_SIZE / 16
-		const val UNIT_SAMPLES = 40
-		const val BUFFER_BURSTS = 12
-		const val MAX_DRIFT_US = 150_000L
+	companion object {
+		private const val TAG = "TrueHdMatAudioSink"
+
+		/** The silence stored in the app, one run per stream format. One that can't be used is left out: no repair there. */
+		fun loadSilences(context: Context): List<TrueHdJoinRepair.Silence> = SILENCES.mapNotNull { id ->
+			val silence = runCatching { context.resources.openRawResource(id).use { it.readBytes() } }.getOrNull()
+				?.let(TrueHdJoinRepair.Silence::parse)
+			if (silence == null) Log.w(TAG, "A stored TrueHD silence can't be used: bad joins in its format play as they are")
+			silence
+		}
+
+		private val SILENCES = listOf(R.raw.truehd_silence_48k_0017, R.raw.truehd_silence_48k_0027)
+
+		private const val RENDERER_OFFSET_US = 1_000_000_000_000L // media3 adds this to every time a renderer sees
+		private const val BURST_FRAMES = TrueHdMatPacker.MAT_SIZE / 16
+		private const val UNIT_SAMPLES = 40
+		private const val BUFFER_BURSTS = 12
+		private const val MAX_DRIFT_US = 150_000L
 	}
 }

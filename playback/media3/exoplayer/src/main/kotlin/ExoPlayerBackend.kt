@@ -246,6 +246,7 @@ class ExoPlayerBackend(
 							.setAudioOutputProvider(matOutput.provider(context))
 							.build(),
 						matOutput,
+						silences = TrueHdMatAudioSink.loadSilences(context),
 					)
 				} else {
 					super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
