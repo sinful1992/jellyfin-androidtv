@@ -29,7 +29,6 @@ import org.jellyfin.androidtv.ui.playback.VideoQueueManager
 import org.jellyfin.androidtv.ui.playback.rewrite.RewriteMediaManager
 import org.jellyfin.androidtv.util.DisplayLinkMonitor
 import org.jellyfin.androidtv.util.DisplayModeSwitcher
-import org.jellyfin.androidtv.util.HdrClipGate
 import org.jellyfin.androidtv.util.LastVideo
 import org.jellyfin.androidtv.util.LeaveWhenShown
 import org.jellyfin.androidtv.util.PendingStart
@@ -71,11 +70,10 @@ class VideoPlayerFragment : Fragment() {
 	private var playbackStarted = false
 	private var unpauseOnResume = true
 	private var leaving = false
-	private var stopped = false
-	private var removed = false
 
 	private val hdrClipSurface = MutableStateFlow<SurfaceView?>(null)
 	private val hdrClip = HdrClip(openPlayer = { openHdrClipPlayer(requireContext(), hdrClipSurface) })
+	private val hdrClipStart = HdrClipStart(hdrClip, Build.MODEL, wasHdr10 = { lastVideo.wasHdr10 }, isLeaving = { leaving })
 
 	private val pendingStart = PendingStart()
 	private val leaveWhenShown = LeaveWhenShown()
@@ -106,9 +104,9 @@ class VideoPlayerFragment : Fragment() {
 			val started = switchThenStart(
 				switch = {
 					val item = withVideoStream(firstItem)
-					switcher.switchFor(item, beforeSwitch = { showHdrClip(item) })
+					switcher.switchFor(item, beforeSwitch = { hdrClipStart.beforeSwitch(item) })
 				},
-				isGone = { leaving || stopped },
+				isGone = { leaving || hdrClipStart.stopped },
 				start = { playbackManager.queue.addSupplier(queueSupplier) },
 			)
 			if (!started && !leaving) {
@@ -129,19 +127,6 @@ class VideoPlayerFragment : Fragment() {
 
 		// Pause player until the initial resume
 		playbackManager.state.pause()
-	}
-
-	/**
-	 * Show the HDR10 clip when [item] needs it. Returns false when the player was left meanwhile: its
-	 * display mode has been handed back by then, and asking for the film's mode would undo that.
-	 */
-	private suspend fun showHdrClip(item: BaseItemDto?): Boolean {
-		val range = item?.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }?.videoRangeType
-		val decision = HdrClipGate.decide(Build.MODEL, item?.type, range, lastVideo.wasHdr10)
-		// Release builds plant no Timber tree; the box's log is where this is checked.
-		Log.i("VideoPlayerFragment", "HDR10 clip: $decision ($range)")
-		if (decision == HdrClipGate.Decision.PLAY && !stopped) hdrClip.play()
-		return !leaving && !removed
 	}
 
 	/** The item with its media streams, fetched when the queue's copy came without them. */
@@ -312,14 +297,14 @@ class VideoPlayerFragment : Fragment() {
 
 		// Back in view before the mode switch finished (an HDMI re-sync can stop and restart the
 		// activity): let the switch start playback after all.
-		stopped = false
+		hdrClipStart.onStart()
 
 		// Back after the switch finished while stopped: start the queue it held back, once the HDMI
 		// link that just came back has settled, so the audio pick does not lose passthrough.
 		pendingStartJob?.cancel()
 		pendingStartJob = lifecycleScope.launch {
 			delay(PENDING_START_SETTLE)
-			if (!stopped) pendingStart.release(leaving)
+			if (!hdrClipStart.stopped) pendingStart.release(leaving)
 		}
 	}
 
@@ -331,10 +316,8 @@ class VideoPlayerFragment : Fragment() {
 		// rate until then (task 176). A stop for an HDMI re-sync or the TV going off is not a removal,
 		// so a mode switch in flight is left alone.
 		if (isRemoving) displayModeSwitcher?.reset()
-		removed = isRemoving
 
-		stopped = true
-		hdrClip.cancel()
+		hdrClipStart.onStop(removing = isRemoving)
 		pendingStartJob?.cancel()
 		pendingStartJob = null
 
