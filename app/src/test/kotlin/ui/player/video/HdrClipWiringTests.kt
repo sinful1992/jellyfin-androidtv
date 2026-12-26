@@ -102,6 +102,8 @@ class HdrClipWiringTests : FunSpec({
 		clips shouldBe 1
 		switch.isCompleted shouldBe false
 		during()
+		// Closed by the page, not by the clip giving up after its own limit.
+		switch.isCompleted shouldBe true
 		switch.await()
 	}
 
