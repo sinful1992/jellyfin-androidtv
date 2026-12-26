@@ -37,6 +37,16 @@ private val stored = silenceFiles.map { checkNotNull(TrueHdJoinRepair.Silence.pa
 private fun split(d: ByteArray) = Thd.units(d).map { (pos, size) -> d.copyOfRange(pos, pos + size) }.toList()
 private fun join(units: List<ByteArray>) = units.fold(ByteArray(0)) { a, b -> a + b }
 
+/** The check sum of a sync header of 32 bytes (CRC-16, polynomial 0x2D), as its last two bytes hold it. */
+private fun headerSum(sync: ByteArray): List<Byte> {
+	var crc = 0
+	for (i in 4 until 32) {
+		crc = crc xor (sync[i].toInt() and 0xFF shl 8)
+		repeat(8) { crc = if (crc and 0x8000 != 0) (crc shl 1 xor 0x2D) and 0xFFFF else crc shl 1 }
+	}
+	return listOf((crc shr 8 xor sync[32].toInt()).toByte(), (crc xor sync[33].toInt()).toByte())
+}
+
 private class Repaired(val units: List<ByteArray>, val times: List<Long>, val fills: List<Pair<Long, Int>>) {
 	val bytes get() = join(units)
 }
@@ -212,12 +222,23 @@ class TrueHdJoinRepairTests : FunSpec({
 		unchanged(without(40))
 	}
 
-	test("repair: another stream format passes untouched") {
-		for (at in listOf(8, 10, 17, 20)) {
-			unchanged(split(sample("join-hole-0406")).map { u ->
-				if (TrueHdMatPacker.isMajorSync(u, 0)) u.copyOf().also { it[at] = (it[at].toInt() xor 0x10).toByte() } else u
-			})
+	/** The film with bit 0x10 of byte [at] flipped in every sync, and the sync header's own check sum right again. */
+	fun otherFormat(at: Int) = split(sample("join-hole-0406")).map { u ->
+		if (!TrueHdMatPacker.isMajorSync(u, 0)) return@map u
+		headerSum(u) shouldBe u.copyOfRange(34, 36).toList() // the sum below is the film's own kind
+		u.copyOf().also {
+			it[at] = (it[at].toInt() xor 0x10).toByte()
+			headerSum(it).forEachIndexed { k, byte -> it[34 + k] = byte }
 		}
+	}
+
+	// Only the comparison of the formats refuses these: every check sum in them is right.
+	for (at in listOf(9, 10, 11, 12, 13, 14, 15, 16, 17)) test("repair: another stream format (byte $at) passes untouched") {
+		unchanged(otherFormat(at))
+	}
+
+	test("repair: another sample rate or number of substreams passes untouched") {
+		for (at in listOf(8, 20)) unchanged(otherFormat(at))
 	}
 
 	test("repair: a hole at the very start of the track, not after a join, passes untouched") {
