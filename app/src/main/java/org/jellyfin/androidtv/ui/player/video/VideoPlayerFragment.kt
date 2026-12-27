@@ -53,6 +53,9 @@ class VideoPlayerFragment : Fragment() {
 	companion object {
 		const val EXTRA_POSITION: String = "position"
 
+		/** Set in the arguments once the queue went to the player, see [handOver]. */
+		const val EXTRA_STARTED: String = "started"
+
 		/** Matches [DisplayModeSwitcher]'s settle: how long a returned HDMI link gets before playback starts. */
 		private val PENDING_START_SETTLE = 5.seconds
 	}
@@ -82,6 +85,14 @@ class VideoPlayerFragment : Fragment() {
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 
+		// This page already played, and the system rebuilt it: the queue still begins with the episode that
+		// was opened first, at the place it was opened at (task 286). MainActivity shows home instead.
+		if (arguments?.getBoolean(EXTRA_STARTED) == true) {
+			Log.i("VideoPlayerFragment", "Rebuilt after playback, not starting it again")
+			leaving = true
+			return
+		}
+
 		// Create a queue from the items added to the legacy video queue. The start position travels
 		// with the queue so the backend can apply it as it prepares the item.
 		val startPosition = arguments?.getInt(EXTRA_POSITION)?.milliseconds ?: Duration.ZERO
@@ -107,13 +118,13 @@ class VideoPlayerFragment : Fragment() {
 					switcher.switchFor(item, beforeSwitch = { hdrClipStart.beforeSwitch(item) })
 				},
 				isGone = { leaving || hdrClipStart.stopped },
-				start = { playbackManager.queue.addSupplier(queueSupplier) },
+				start = { handOver(queueSupplier) },
 			)
 			if (!started && !leaving) {
 				// Stopped by an HDMI re-sync that outlasted the switch: start when the player is back.
 				Timber.i("Player stopped during the display mode switch, starting when it returns")
 				pendingStart.hold {
-					playbackManager.queue.addSupplier(queueSupplier)
+					handOver(queueSupplier)
 					// The monitors were held back with the start (see onViewCreated).
 					if (view != null && displayLinkMonitor == null) displayLinkMonitor = startDisplayLinkMonitor()
 				}
@@ -127,6 +138,15 @@ class VideoPlayerFragment : Fragment() {
 
 		// Pause player until the initial resume
 		playbackManager.state.pause()
+	}
+
+	/**
+	 * Give the queue to the player. From here on a stop out of sight ends playback for good, because it
+	 * clears the queue. The arguments are the destination's own, so they also tell a rebuilt activity.
+	 */
+	private fun handOver(queueSupplier: RewriteMediaManager.BaseItemQueueSupplier) {
+		playbackManager.queue.addSupplier(queueSupplier)
+		requireArguments().putBoolean(EXTRA_STARTED, true)
 	}
 
 	/** The item with its media streams, fetched when the queue's copy came without them. */
@@ -322,5 +342,11 @@ class VideoPlayerFragment : Fragment() {
 		pendingStartJob = null
 
 		playbackManager.state.stop()
+
+		// Another app or a TV input took the screen, and the queue is gone with the stop: shown again, this
+		// page would be a black player with nothing to play (task 286). Go back to the details page then.
+		if (!isRemoving && arguments?.getBoolean(EXTRA_STARTED) == true) {
+			leaveWhenShown.linkLost(hidden = true) { leavePlayer() }
+		}
 	}
 }

@@ -86,4 +86,21 @@ class StartNavigationTests : FunSpec({
 
 		repository.start(recreated = false) shouldBe StartNavigation.RESET_HOME
 	}
+
+	test("recreation with a player that already played goes home, not back to the first episode (task 286)") {
+		repository.reset(clearHistory = true)
+		repository.navigate(details)
+		repository.navigate(player)
+		val pending = repository.currentAction.replayCache.lastOrNull()
+
+		startNavigation(pending, repository.canGoBack, recreated = true, playerStarted = true) shouldBe StartNavigation.RESET_HOME
+	}
+
+	test("recreation during the first display mode switch opens the player again, the film has not started") {
+		repository.reset(clearHistory = true)
+		repository.navigate(player)
+
+		repository.start(recreated = true) shouldBe StartNavigation.RESET_CURRENT
+		repository.currentDestination shouldBe player
+	}
 })

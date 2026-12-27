@@ -32,6 +32,7 @@ import org.jellyfin.androidtv.ui.navigation.focus.repairStaleFocus
 import org.jellyfin.androidtv.ui.navigation.layout.BlackScreenHeal
 import org.jellyfin.androidtv.ui.navigation.layout.focusHealTrigger
 import org.jellyfin.androidtv.ui.navigation.startNavigation
+import org.jellyfin.androidtv.ui.player.video.VideoPlayerFragment
 import org.jellyfin.androidtv.ui.screensaver.InAppScreensaver
 import org.jellyfin.androidtv.ui.settings.compat.MainActivitySettings
 import org.jellyfin.androidtv.ui.startup.StartupActivity
@@ -67,6 +68,8 @@ class MainActivity : FragmentActivity() {
 			pendingAction = navigationRepository.currentAction.replayCache.lastOrNull(),
 			canGoBack = navigationRepository.canGoBack,
 			recreated = savedInstanceState != null,
+			playerStarted = navigationRepository.currentDestination?.arguments
+				?.getBoolean(VideoPlayerFragment.EXTRA_STARTED) == true,
 		)
 		when (start) {
 			StartNavigation.REPLAY -> Unit
