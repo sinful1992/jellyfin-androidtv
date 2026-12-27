@@ -167,8 +167,14 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
 
         mItemId = Utils.uuidOrNull(getArguments().getString("ItemId"));
 
+        // Taken before the playback is read: one that ends in between counts as after this load
+        Instant loadedAt = Instant.now();
+        // The page is built again when the player over it closes, also long after playback ended (task 286)
+        showLastPlayedEpisode();
+
         mWhenStarted.clear();
         mDorGeneration++;
+        mLastUpdated = loadedAt;
         loadItem(mItemId);
 
         return binding.getRoot();
@@ -181,6 +187,34 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
             Timber.e(e, "Unable to parse resume preroll");
             return 0;
         }
+    }
+
+    /**
+     * Point the page at the episode that played last, when playback moved on from the page's own episode since
+     * the page was loaded. The new id replaces the argument, so the page still shows it when it is built again.
+     *
+     * @return whether the page has to load another item.
+     */
+    private boolean showLastPlayedEpisode() {
+        DataRefreshService refresh = dataRefreshService.getValue();
+        // The end of playback is written after the item that played, so it is read first
+        Instant playbackEndedAt = refresh.getLastPlayback();
+        DetailsAfterPlayback next = DetailsAfterPlaybackKt.detailsAfterPlayback(
+                mItemId, detailsItem(mBaseItem), mLastUpdated, playbackEndedAt, detailsItem(refresh.getLastPlayedItem()));
+
+        // Blanked, so that a page further back does not switch as well
+        if (next.getConsumeLastPlayed()) refresh.setLastPlayedItem(null);
+        if (next.getItemId().equals(mItemId)) return false;
+
+        Timber.i("Showing the episode that played last");
+        mItemId = next.getItemId();
+        requireArguments().putString("ItemId", mItemId.toString());
+        return true;
+    }
+
+    @Nullable
+    private static DetailsItem detailsItem(@Nullable BaseItemDto item) {
+        return item == null ? null : new DetailsItem(item.getId(), item.getType(), item.getSeriesId());
     }
 
     @Override
@@ -198,21 +232,22 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
             public void run() {
                 if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) return;
 
+                // Before the playback is read, as in onCreateView
+                Instant refreshedAt = Instant.now();
                 Instant lastPlaybackTime = dataRefreshService.getValue().getLastPlayback();
                 Timber.d("current time %s last playback event time %s last refresh time %s", Instant.now().toEpochMilli(), lastPlaybackTime, mLastUpdated.toEpochMilli());
 
                 // if last playback event exists, and event time is greater than last sync or within 2 seconds of current time
                 // the third condition accounts for a situation where a sync (dataRefresh) coincides with the end of playback
-                if (mBaseItem != null && lastPlaybackTime != null && (lastPlaybackTime.isAfter(mLastUpdated) || Instant.now().toEpochMilli() - lastPlaybackTime.toEpochMilli() < 2000) && mBaseItem.getType() != BaseItemKind.MUSIC_ARTIST) {
-                    BaseItemDto lastPlayedItem = dataRefreshService.getValue().getLastPlayedItem();
-                    if (mBaseItem.getType() == BaseItemKind.EPISODE && lastPlayedItem != null && !mBaseItem.getId().equals(lastPlayedItem.getId()) && lastPlayedItem.getType() == BaseItemKind.EPISODE) {
-                        Timber.i("Re-loading after new episode playback");
-                        loadItem(lastPlayedItem.getId());
-                        dataRefreshService.getValue().setLastPlayedItem(null); //blank this out so a detail screen we back up to doesn't also do this
+                if (mBaseItem != null && lastPlaybackTime != null && (!lastPlaybackTime.isBefore(mLastUpdated) || Instant.now().toEpochMilli() - lastPlaybackTime.toEpochMilli() < 2000) && mBaseItem.getType() != BaseItemKind.MUSIC_ARTIST) {
+                    if (showLastPlayedEpisode()) {
+                        mLastUpdated = refreshedAt;
+                        loadItem(mItemId);
                     } else {
                         Timber.i("Updating info after playback");
-                        FullDetailsFragmentHelperKt.getItem(FullDetailsFragment.this, mBaseItem.getId(), item -> {
-                            if (item == null) return null;
+                        UUID refreshedId = mItemId;
+                        FullDetailsFragmentHelperKt.getItem(FullDetailsFragment.this, refreshedId, item -> {
+                            if (item == null || !refreshedId.equals(mItemId)) return null;
 
                             mBaseItem = item;
                             if (mResumeButton != null) {
@@ -232,7 +267,7 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
                             loadSeriesFormats();
                             if (mEpisodesAdapter != null) mEpisodesAdapter.Retrieve();
                             if (mSeasonsAdapter != null) mSeasonsAdapter.Retrieve();
-                            mLastUpdated = Instant.now();
+                            mLastUpdated = refreshedAt;
                             return null;
                         });
                     }
@@ -321,6 +356,8 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
     private void loadItem(UUID id) {
         {
             FullDetailsFragmentHelperKt.getItem(FullDetailsFragment.this, id, item -> {
+                // The page has moved on to another episode: this answer is late
+                if (!id.equals(mItemId)) return null;
                 if (item != null) {
                     setBaseItem(item);
                 } else {
@@ -330,8 +367,6 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
                 return null;
             });
         }
-
-        mLastUpdated = Instant.now();
     }
 
     private int posterHeight;
@@ -1026,6 +1061,7 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
                     if (item == null) return null;
 
                     mBaseItem = item;
+                    mItemId = item.getId(); // the refresh after playback reads this version again
                     mDorPresenter.getViewHolder().setItem(mDetailsOverviewRow);
                     if (mVersionsButton != null) mVersionsButton.requestFocus();
                     return null;
