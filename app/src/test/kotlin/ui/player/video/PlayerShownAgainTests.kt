@@ -5,13 +5,16 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.spyk
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.constant.RefreshRateSwitchingBehavior
 import org.jellyfin.androidtv.ui.navigation.Destination
 import org.jellyfin.androidtv.ui.navigation.Destinations
+import org.jellyfin.androidtv.ui.navigation.NavigationAction
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
+import org.jellyfin.androidtv.ui.navigation.NavigationRepositoryImpl
 import org.jellyfin.androidtv.ui.playback.VideoQueueManager
 import org.jellyfin.androidtv.util.LastVideo
 import org.jellyfin.playback.core.PlaybackManager
@@ -25,6 +28,7 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,7 +59,7 @@ class PlayerShownAgainTests {
 		every { it.state } returns state
 		every { it.getService(QueueService::class) } returns queue
 	}
-	private val navigation = mockk<NavigationRepository>(relaxed = true).also { every { it.canGoBack } returns true }
+	private val navigation = spyk<NavigationRepository>(NavigationRepositoryImpl(Destinations.home))
 	private lateinit var activity: ActivityController<FragmentActivity>
 
 	@Before
@@ -92,6 +96,11 @@ class PlayerShownAgainTests {
 	private fun settle() = ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
 
 	private fun open(destination: Destination.Fragment): VideoPlayerFragment {
+		navigation.navigate(destination)
+		return show(destination)
+	}
+
+	private fun show(destination: Destination.Fragment): VideoPlayerFragment {
 		val page = VideoPlayerFragment().apply { arguments = destination.arguments }
 		activity.get().supportFragmentManager.beginTransaction().add(page, "player").commitNow()
 		settle()
@@ -116,6 +125,54 @@ class PlayerShownAgainTests {
 		activity.restart().start().resume()
 		settle()
 		verify(exactly = 1) { navigation.goBack() }
+	}
+
+	/** What the page host is told to show next. */
+	private fun shown() = (navigation.currentAction.replayCache.last() as NavigationAction.NavigateFragment).destination
+
+	// Seen on the SK4 with hero.96: Home during an episode, then an episode opened from outside the app.
+	@Test
+	fun `a page opened from the launcher while the player was hidden is not replaced by home`() {
+		open(Destinations.videoPlayerNew(0))
+		play()
+		activity.pause().stop()
+
+		val opened = Destinations.itemDetails(UUID(0, 2))
+		navigation.reset(opened, true)
+		activity.restart().start().resume()
+		settle()
+
+		assertEquals(opened, shown())
+		verify(exactly = 0) { navigation.goBack() }
+	}
+
+	@Test
+	fun `a page opened on top of the hidden player stays open`() {
+		open(Destinations.videoPlayerNew(0))
+		play()
+		activity.pause().stop()
+
+		val opened = Destinations.itemDetails(UUID(0, 2))
+		navigation.navigate(opened)
+		activity.restart().start().resume()
+		settle()
+
+		assertEquals(opened, navigation.currentDestination)
+		verify(exactly = 0) { navigation.goBack() }
+	}
+
+	@Test
+	fun `a hidden player that is the only page goes home when it is shown again`() {
+		val player = Destinations.videoPlayerNew(0)
+		navigation.reset(player, true)
+		show(player)
+		play()
+
+		activity.pause().stop()
+		activity.restart().start().resume()
+		settle()
+
+		assertEquals(Destinations.home, shown())
 	}
 
 	@Test

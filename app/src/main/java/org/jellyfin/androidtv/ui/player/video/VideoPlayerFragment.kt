@@ -24,6 +24,7 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.ui.base.BaseScreen
 import org.jellyfin.androidtv.ui.navigation.Destinations
+import org.jellyfin.androidtv.ui.navigation.NavigationAction
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.jellyfin.androidtv.ui.playback.VideoQueueManager
 import org.jellyfin.androidtv.ui.playback.rewrite.RewriteMediaManager
@@ -228,10 +229,27 @@ class VideoPlayerFragment : Fragment() {
 		if (leaving) return
 		leaving = true
 
+		// Another page was opened while this one was hidden (a link from the launcher, search, the music
+		// key). It replaces the player by itself, and going back or home now would throw it away (task 286).
+		if (!isShownPage()) {
+			Log.i("VideoPlayerFragment", "Another page was opened, leaving the navigation alone")
+			return
+		}
+
 		playbackManager.state.stop()
 
 		if (navigationRepository.canGoBack) navigationRepository.goBack()
 		else navigationRepository.reset(Destinations.home)
+	}
+
+	/**
+	 * Whether navigation still ends at this player. A page opened by a reset is not in the back stack, so
+	 * the last action counts too. The arguments are the destination's own bundle, so identity tells pages apart.
+	 */
+	private fun isShownPage(): Boolean {
+		val lastAction = navigationRepository.currentAction.replayCache.lastOrNull()
+		return navigationRepository.currentDestination?.arguments === arguments ||
+			(lastAction as? NavigationAction.NavigateFragment)?.destination?.arguments === arguments
 	}
 
 	override fun onCreateView(
