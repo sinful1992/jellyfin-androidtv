@@ -55,6 +55,7 @@ class DataRefreshPlayerService(
 	private fun invalidateFor(item: BaseItemDto) {
 		val now = Instant.now()
 		dataRefreshService.lastPlayback = now
+		dataRefreshService.lastPlayedItemEnded = now
 
 		// Audio runs through the same queue, and a song is not a reason to re-fetch the video rows.
 		when (item.type) {

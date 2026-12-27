@@ -198,7 +198,7 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
     private boolean showLastPlayedEpisode() {
         DataRefreshService refresh = dataRefreshService.getValue();
         // The end of playback is written after the item that played, so it is read first
-        Instant playbackEndedAt = refresh.getLastPlayback();
+        Instant playbackEndedAt = refresh.getLastPlayedItemEnded();
         DetailsAfterPlayback next = DetailsAfterPlaybackKt.detailsAfterPlayback(
                 mItemId, detailsItem(mBaseItem), mLastUpdated, playbackEndedAt, detailsItem(refresh.getLastPlayedItem()));
 
@@ -758,8 +758,6 @@ public class FullDetailsFragment extends Fragment implements View.OnKeyListener 
             mDetailsOverviewRow.clearActions();
             addButtons(BUTTON_SIZE);
         }
-
-        mLastUpdated = Instant.now();
     }
 
     public void setTitle(String title) {

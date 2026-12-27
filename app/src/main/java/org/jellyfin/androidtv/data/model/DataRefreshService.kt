@@ -12,4 +12,7 @@ class DataRefreshService {
 	var lastLibraryChange: Instant? = null
 	var lastFavoriteUpdate: Instant? = null
 	var lastPlayedItem: BaseItemDto? = null
+
+	/** When an item last stopped playing. Unlike [lastPlayback], marking an item watched does not move it. */
+	var lastPlayedItemEnded: Instant? = null
 }

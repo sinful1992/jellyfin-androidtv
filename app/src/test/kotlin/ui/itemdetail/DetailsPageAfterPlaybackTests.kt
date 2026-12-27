@@ -2,6 +2,7 @@ package org.jellyfin.androidtv.ui.itemdetail
 
 import android.app.Application
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -29,6 +30,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.io.File
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -98,7 +100,12 @@ class DetailsPageAfterPlaybackTests {
 	private fun played(page: FullDetailsFragment, item: BaseItemDto, secondsAgo: Long) {
 		loadedAt(page, Instant.now().minusSeconds(3600))
 		refresh.lastPlayedItem = item
-		refresh.lastPlayback = Instant.now().minusSeconds(secondsAgo)
+		ended(Instant.now().minusSeconds(secondsAgo))
+	}
+
+	private fun ended(time: Instant) {
+		refresh.lastPlayback = time
+		refresh.lastPlayedItemEnded = time
 	}
 
 	private fun loadedAt(page: FullDetailsFragment, time: Instant) =
@@ -143,7 +150,7 @@ class DetailsPageAfterPlaybackTests {
 		refresh.lastPlayedItem = e4
 
 		show(page)
-		refresh.lastPlayback = Instant.now()
+		ended(Instant.now())
 		settle()
 
 		assertEquals(listOf(e3.id, e4.id), asked)
@@ -158,7 +165,7 @@ class DetailsPageAfterPlaybackTests {
 		refresh.lastPlayedItem = e4
 		show(page)
 		val late = answers.last()
-		refresh.lastPlayback = Instant.now()
+		ended(Instant.now())
 		settle()
 		page.mBaseItem = e4
 
@@ -214,10 +221,55 @@ class DetailsPageAfterPlaybackTests {
 		assertNotNull(refresh.lastPlayedItem)
 	}
 
+	// Episode 4 was played from home, so no page consumed it. Marking watched writes lastPlayback (linus, review).
+	private fun markedWatched(page: FullDetailsFragment) {
+		refresh.lastPlayedItem = e4
+		refresh.lastPlayedItemEnded = Instant.now().minusSeconds(600)
+		loadedAt(page, Instant.now().minusSeconds(60))
+		refresh.lastPlayback = Instant.now().minusSeconds(30)
+	}
+
+	@Test
+	fun `marking an episode watched does not turn its page into the one played before, another page and Back`() {
+		val e5 = episode(5)
+		val page = open(e5)
+		markedWatched(page)
+
+		cover(page)
+		show(page)
+		settle()
+
+		assertEquals(listOf(e5.id), asked)
+		assertEquals(e5.id.toString(), argument(page))
+	}
+
+	@Test
+	fun `marking an episode watched does not turn its page into the one played before, app left and back`() {
+		val e5 = episode(5)
+		val page = open(e5)
+		markedWatched(page)
+
+		manager.beginTransaction().setMaxLifecycle(page, Lifecycle.State.STARTED).commitNow()
+		manager.beginTransaction().setMaxLifecycle(page, Lifecycle.State.RESUMED).commitNow()
+		settle()
+
+		assertEquals(listOf(e5.id), asked)
+		assertEquals(e5.id.toString(), argument(page))
+	}
+
+	@Test
+	fun `the load time is only ever one taken before the playback was read`() {
+		val source = File("src/main/java/org/jellyfin/androidtv/ui/itemdetail/FullDetailsFragment.java").readText()
+
+		val values = Regex("mLastUpdated = (.*);").findAll(source).map { it.groupValues[1] }.toList()
+
+		assertEquals(listOf("loadedAt", "refreshedAt", "refreshedAt"), values)
+	}
+
 	@Test
 	fun `a page opened fresh shows its own episode, whatever played before`() {
 		refresh.lastPlayedItem = e4
-		refresh.lastPlayback = Instant.now().minusSeconds(10)
+		ended(Instant.now().minusSeconds(10))
 
 		val page = FullDetailsFragment().apply { arguments = Destinations.itemDetails(e3.id).arguments }
 		manager.beginTransaction().add(page, null).commitNow()
