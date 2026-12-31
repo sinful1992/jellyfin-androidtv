@@ -59,7 +59,6 @@ private class Converted {
 			override val size = 1
 			override suspend fun getItem(index: Int) = entry.takeIf { index == 0 }
 		})
-		queue.setIndex(0)
 		verify(timeout = 5_000) { backend.playItem(entry, any()) }
 	}
 

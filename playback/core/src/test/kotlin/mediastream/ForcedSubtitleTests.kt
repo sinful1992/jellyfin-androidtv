@@ -87,7 +87,6 @@ private class Film(
 			override val size = entries.size
 			override suspend fun getItem(index: Int) = entries.getOrNull(index)
 		})
-		queue.setIndex(0)
 		verify(timeout = 5_000) { backend.playItem(entry, any()) }
 	}
 
