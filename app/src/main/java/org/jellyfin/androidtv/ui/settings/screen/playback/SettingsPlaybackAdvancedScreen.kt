@@ -42,9 +42,7 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.clientLogApi
 import org.jellyfin.sdk.model.ServerVersion
 import org.koin.compose.koinInject
-import java.text.DecimalFormat
 import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
 @Composable
 fun SettingsPlaybackAdvancedScreen() {
@@ -149,44 +147,6 @@ fun SettingsPlaybackAdvancedScreen() {
 		}
 
 		item {
-			var videoStartDelay by rememberPreference(userPreferences, UserPreferences.videoStartDelay)
-			val interactionSource = remember { MutableInteractionSource() }
-
-			ListControl(
-				headingContent = { Text(stringResource(R.string.video_start_delay)) },
-				interactionSource = interactionSource,
-				modifier = Modifier.focusKey("video_start_delay")
-			) {
-				Row(
-					verticalAlignment = Alignment.CenterVertically,
-				) {
-					RangeControl(
-						modifier = Modifier
-							.height(4.dp)
-							.weight(1f),
-						interactionSource = interactionSource,
-						// 0 - 5 seconds with 0.25 second increment
-						min = 0_000f,
-						max = 5_000f,
-						stepForward = 250f,
-						value = videoStartDelay.toFloat(),
-						onValueChange = { videoStartDelay = it.roundToLong() }
-					)
-
-					Spacer(Modifier.width(Tokens.Space.spaceSm))
-
-					Box(
-						modifier = Modifier.sizeIn(minWidth = 48.dp),
-						contentAlignment = Alignment.CenterEnd
-					) {
-						val formatter = remember { DecimalFormat("0.##") }
-						Text("${formatter.format(videoStartDelay / 1000f)}s")
-					}
-				}
-			}
-		}
-
-		item {
 			var playerZoomMode by rememberPreference(userPreferences, UserPreferences.playerZoomMode)
 
 			ListButton(
@@ -241,18 +201,6 @@ fun SettingsPlaybackAdvancedScreen() {
 			)
 		}
 
-		item {
-			var subtitlesBurnDuringTranscode by rememberPreference(userPreferences, UserPreferences.subtitlesBurnDuringTranscode)
-
-			ListButton(
-				headingContent = { Text(stringResource(R.string.pref_burn_subtitles_when_transcoding)) },
-				captionContent = { Text(stringResource(R.string.pref_burn_subtitles_when_transcoding_description)) },
-				trailingContent = { Checkbox(checked = subtitlesBurnDuringTranscode) },
-				onClick = { subtitlesBurnDuringTranscode = !subtitlesBurnDuringTranscode },
-				modifier = Modifier.focusKey("subtitles_burn_during_transcode")
-			)
-		}
-
 		item { ListSection(headingContent = { Text(stringResource(R.string.pref_audio)) }) }
 
 		item {
@@ -263,17 +211,6 @@ fun SettingsPlaybackAdvancedScreen() {
 				captionContent = { Text(stringResource(audioBehaviour.nameRes)) },
 				onClick = { router.push(Routes.PLAYBACK_AUDIO_BEHAVIOR) },
 				modifier = Modifier.focusKey(Routes.PLAYBACK_AUDIO_BEHAVIOR)
-			)
-		}
-
-		item {
-			var audioNightMode by rememberPreference(userPreferences, UserPreferences.audioNightMode)
-
-			ListButton(
-				headingContent = { Text(stringResource(R.string.pref_audio_night_mode)) },
-				trailingContent = { Checkbox(checked = audioNightMode) },
-				onClick = { audioNightMode = !audioNightMode },
-				modifier = Modifier.focusKey("audio_night_mode")
 			)
 		}
 

@@ -2,7 +2,6 @@ package org.jellyfin.androidtv.ui.player.video
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -13,6 +12,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.map
+import org.jellyfin.androidtv.preference.UserPreferences
+import org.jellyfin.androidtv.preference.constant.ZoomMode
 import org.jellyfin.androidtv.ui.ScreensaverLock
 import org.jellyfin.androidtv.ui.player.base.PlayerSubtitles
 import org.jellyfin.androidtv.ui.player.base.PlayerSurface
@@ -39,6 +40,9 @@ fun VideoPlayerScreen() {
 	val videoSize by playbackManager.state.videoSize.collectAsState()
 	val aspectRatio = videoSize.aspectRatio.takeIf { !it.isNaN() && it > 0f } ?: DefaultVideoAspectRatio
 
+	val userPreferences = koinInject<UserPreferences>()
+	val zoomMode = remember { userPreferences[UserPreferences.playerZoomMode] }
+
 	val coroutineScope = rememberCoroutineScope()
 	val mediaToastRegistry = remember { MediaToastRegistry(coroutineScope) }
 	rememberPlaybackManagerMediaToastEmitter(playbackManager, mediaToastRegistry)
@@ -51,9 +55,8 @@ fun VideoPlayerScreen() {
 		PlayerSurface(
 			playbackManager = playbackManager,
 			modifier = Modifier
-				.aspectRatio(aspectRatio, videoSize.height < videoSize.width)
-				.fillMaxSize()
 				.align(Alignment.Center)
+				.videoZoom(zoomMode, aspectRatio, videoSize.height < videoSize.width)
 		)
 
 		VideoPlayerOverlay(
@@ -61,12 +64,16 @@ fun VideoPlayerScreen() {
 			mediaToastRegistry = mediaToastRegistry,
 		)
 
+		// A cropped picture reaches past the screen, and its subtitles must not.
 		PlayerSubtitles(
 			playbackManager = playbackManager,
 			modifier = Modifier
-				.aspectRatio(aspectRatio, videoSize.height < videoSize.width)
-				.fillMaxSize()
 				.align(Alignment.Center)
+				.videoZoom(
+					if (zoomMode == ZoomMode.AUTO_CROP) ZoomMode.STRETCH else zoomMode,
+					aspectRatio,
+					videoSize.height < videoSize.width,
+				)
 		)
 	}
 }

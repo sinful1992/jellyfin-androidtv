@@ -118,11 +118,6 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		var audioBehaviour = enumPreference("audio_behavior", AudioBehavior.DIRECT_STREAM)
 
 		/**
-		 * Preferred behavior for audio streaming.
-		 */
-		var audioNightMode = enumPreference("audio_night_mode", false)
-
-		/**
 		 * AC3 bitstream device profile override.
 		 */
 		var bitstreamAc3 = enumPreference("bitstream_ac3_mode", BitstreamAudioMode.AUTO)
@@ -256,11 +251,6 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		var screensaverAgeRatingRequired = booleanPreference("screensaver_agerating_required", true)
 
 		/**
-		 * Delay when starting video playback after loading the video player.
-		 */
-		var videoStartDelay = longPreference("video_start_delay", 0)
-
-		/**
 		 * The actions to take for each media segment type. Managed by the [MediaSegmentRepository].
 		 */
 		var mediaSegmentActions = stringPreference(
@@ -280,11 +270,6 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		 * Enable libass.
 		 */
 		var assDirectPlay = booleanPreference("libass_enabled", false)
-
-		/**
-		 * Always burn in subtitles when transcoding.
-		 */
-		var subtitlesBurnDuringTranscode = booleanPreference("subtitles_burn_during_transcode", false)
 
 		/**
 		 * Enable PGS subtitle direct-play.
