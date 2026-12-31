@@ -51,6 +51,15 @@ class QueueClearTests : FunSpec({
 		while (true) add(next(usePlaybackOrder = true, useRepeatMode = false) ?: break)
 	}
 
+	/** The songs before the one playing, by going back to the first and forward again. */
+	suspend fun QueueService.playedBefore(album: List<QueueEntry>): List<QueueEntry> {
+		val playing = requireNotNull(entry.value)
+		val before = buildList { while (true) add(previous() ?: break) }
+		(before.reversed() + playing).drop(1).forEach { setIndex(album.indexOf(it), true) }
+		entry.value shouldBe playing
+		return before
+	}
+
 	test("a shuffled album plays every song once, and so does the next one") {
 		val (manager, queue) = playback()
 		manager.state.setPlaybackOrder(PlaybackOrder.SHUFFLE)
@@ -95,5 +104,55 @@ class QueueClearTests : FunSpec({
 
 		queue.estimatedSize shouldBe 5
 		queue.playAll() shouldBe second
+	}
+
+	test("removing the song that plays skips no other") {
+		val (manager, queue) = playback()
+		manager.state.setPlaybackOrder(PlaybackOrder.SHUFFLE)
+		delay(200)
+
+		repeat(30) {
+			val album = List(12) { QueueEntry() }
+			queue.open(album)
+			repeat(4) { queue.next(usePlaybackOrder = true, useRepeatMode = false) }
+			val before = queue.playedBefore(album)
+			val playing = requireNotNull(queue.entry.value)
+			queue.removeEntry(playing)
+
+			val after = queue.playAll()
+			after.shouldBeUnique()
+			(before + after) shouldContainExactlyInAnyOrder album - playing
+		}
+	}
+
+	test("previous after removing the song that plays goes to the one before it") {
+		val (_, queue) = playback()
+		val album = List(5) { QueueEntry() }
+		queue.open(album)
+		repeat(2) { queue.next(usePlaybackOrder = true, useRepeatMode = false) }
+		queue.removeEntry(album[2])
+
+		queue.entry.value shouldBe album[3]
+		queue.previous() shouldBe album[1]
+		queue.previous() shouldBe album[0]
+		queue.previous() shouldBe null
+	}
+
+	test("removing the only song, the first and the last one") {
+		val (_, queue) = playback()
+		val album = List(3) { QueueEntry() }
+		queue.open(album)
+		queue.removeEntry(album[0])
+		queue.entry.value shouldBe album[1]
+		queue.previous() shouldBe null
+
+		queue.open(album)
+		repeat(2) { queue.next(usePlaybackOrder = true, useRepeatMode = false) }
+		queue.removeEntry(album[2])
+		queue.estimatedSize shouldBe 2
+
+		queue.open(album.take(1))
+		queue.removeEntry(album[0])
+		queue.estimatedSize shouldBe 0
 	}
 })

@@ -125,7 +125,8 @@ class QueueService internal constructor() : PlayerService(), Queue {
 		orderIndexProvider.notifyRemoved(index)
 
 		// Play next entry if the removed entry is currently the active one
-		if (_entry.value == entry) next(usePlaybackOrder = true, useRepeatMode = false)
+		// The index now names the entry before it, which is not what was playing.
+		if (_entry.value == entry) next(usePlaybackOrder = true, useRepeatMode = false, saveHistory = false)
 
 		// Update emitted entries
 		_entries.value = fetchedEntries.toList()
@@ -168,7 +169,10 @@ class QueueService internal constructor() : PlayerService(), Queue {
 		setIndex(it)
 	}
 
-	override suspend fun next(usePlaybackOrder: Boolean, useRepeatMode: Boolean): QueueEntry? {
+	override suspend fun next(usePlaybackOrder: Boolean, useRepeatMode: Boolean): QueueEntry? =
+		next(usePlaybackOrder, useRepeatMode, saveHistory = true)
+
+	private suspend fun next(usePlaybackOrder: Boolean, useRepeatMode: Boolean, saveHistory: Boolean): QueueEntry? {
 		val index = getNextIndices(1, usePlaybackOrder, useRepeatMode).firstOrNull() ?: return null
 
 		val provider = if (usePlaybackOrder) orderIndexProvider else defaultOrderIndexProvider
@@ -181,7 +185,7 @@ class QueueService internal constructor() : PlayerService(), Queue {
 			provider.useNextIndex()
 		}
 
-		return setIndex(index, true)
+		return setIndex(index, saveHistory)
 	}
 
 	override suspend fun setIndex(index: Int, saveHistory: Boolean): QueueEntry? {
