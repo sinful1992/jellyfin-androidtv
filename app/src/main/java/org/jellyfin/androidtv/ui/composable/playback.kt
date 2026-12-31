@@ -118,17 +118,18 @@ private val MaxProgressStep = 1.seconds
  * On a long video a full-width bar moves less than a pixel a second, so this re-reads the position
  * once per step instead: a thousandth of the duration, held between [MinProgressStep] and
  * [MaxProgressStep]. Reading the position rather than extrapolating it also means a seek or a stall
- * shows up on the next step on its own. Changing [resyncKey] re-reads it at once.
+ * shows up on the next step on its own. Changing [resyncKey] re-reads it at once. While paused it is
+ * looked at as often as the time next to the bar, for a skip that does not come from the bar itself.
  */
 @Composable
 fun rememberSteppedPlayerProgress(
 	playbackManager: PlaybackManager,
-	playing: Boolean,
+	playState: PlayState,
 	resyncKey: Any? = null,
 ): State<Float> {
 	val progress = remember { mutableFloatStateOf(0f) }
 
-	LaunchedEffect(playbackManager, playing, resyncKey) {
+	LaunchedEffect(playbackManager, playState, resyncKey) {
 		while (true) {
 			val positionInfo = playbackManager.state.positionInfo
 			val durationMs = positionInfo.duration.inWholeMilliseconds
@@ -137,8 +138,11 @@ fun rememberSteppedPlayerProgress(
 				else -> (positionInfo.active.inWholeMilliseconds.toFloat() / durationMs).coerceIn(0f, 1f)
 			}
 
-			if (!playing) break
-			delay((positionInfo.duration / ProgressSteps).coerceIn(MinProgressStep, MaxProgressStep))
+			when (playState) {
+				PlayState.PLAYING -> delay((positionInfo.duration / ProgressSteps).coerceIn(MinProgressStep, MaxProgressStep))
+				PlayState.PAUSED -> delay(PausedPositionInterval)
+				else -> break
+			}
 		}
 	}
 

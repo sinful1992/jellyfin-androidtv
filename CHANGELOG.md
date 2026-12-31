@@ -5,6 +5,7 @@ Version `0.20.0-hero.N`, versionCode `2000NN`, tag `v0.20.0-hero.N`.
 Every commit that changes `app/` adds its line here, under `Unreleased` until the build is tagged.
 
 ## Unreleased
+- The blue bar moves with the time when you skip while paused (task 293, found on the SK4): the repair below covered the time only. Tests: PausedPositionTests 2 more.
 - Removing the song that plays no longer skips another one (task 293, found by linus): the song before it counted as played, so shuffle left it out and "previous" went to it twice. The last unheard song starts too. Tests: QueueClearTests 3 more.
 - Player library media3 1.11.2 (task 293): the time shown for music stays right when one song runs into the next; it could be up to 10 seconds off.
 - Settings: Zoom mode works in the player (task 293); a cropped picture keeps its subtitles on the screen. Audio night mode, Video start delay and "Burn in subtitles when transcoding" are gone: they belonged to the old player and did nothing. Tests: VideoZoomTests 2, one of which fails on any setting that nothing uses.
