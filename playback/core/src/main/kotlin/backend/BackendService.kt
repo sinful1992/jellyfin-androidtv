@@ -108,5 +108,9 @@ class BackendService(initialBackend: PlayerBackend) {
 		override fun onMediaStreamUnplayable(mediaStream: PlayableMediaStream) {
 			callListeners { onMediaStreamUnplayable(mediaStream) }
 		}
+
+		override fun onMediaStreamExpired(mediaStream: PlayableMediaStream) {
+			callListeners { onMediaStreamExpired(mediaStream) }
+		}
 	}
 }

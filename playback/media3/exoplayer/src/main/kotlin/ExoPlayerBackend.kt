@@ -762,6 +762,14 @@ class ExoPlayerBackend(
 		// end on exactly the titles most likely to fail, and leaves restarting playback from the
 		// beginning as the only way out. Preparing again retries from the current position.
 		if (exoPlayer.playbackState == Player.STATE_IDLE) {
+			// A conversion that failed once never answers that session again: preparing the same
+			// address only brings back the wait.
+			val stream = currentStream
+			if (stream != null && exoPlayer.playerError != null && stream.conversionMethod != MediaConversionMethod.None) {
+				listener?.onMediaStreamExpired(stream)
+				return
+			}
+
 			Timber.i("Play requested while idle, preparing again to retry")
 			exoPlayer.prepare()
 		}

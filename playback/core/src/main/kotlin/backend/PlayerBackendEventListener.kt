@@ -13,4 +13,10 @@ abstract class PlayerBackendEventListener {
 	 * failing to fetch it. Raised alongside [PlayState.ERROR], for whoever can offer it another way.
 	 */
 	open fun onMediaStreamUnplayable(mediaStream: PlayableMediaStream) = Unit
+
+	/**
+	 * Play was asked for on [mediaStream], a converted stream that has failed. The session it belongs
+	 * to is over on the server, so it needs a new one rather than the same address again.
+	 */
+	open fun onMediaStreamExpired(mediaStream: PlayableMediaStream) = Unit
 }

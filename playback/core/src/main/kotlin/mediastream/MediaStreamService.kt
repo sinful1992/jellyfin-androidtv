@@ -119,6 +119,10 @@ class MediaStreamService internal constructor(
 			override fun onMediaStreamUnplayable(mediaStream: PlayableMediaStream) {
 				coroutineScope.launch(Dispatchers.Main) { fallBackFromDirectPlay(mediaStream) }
 			}
+
+			override fun onMediaStreamExpired(mediaStream: PlayableMediaStream) {
+				coroutineScope.launch(Dispatchers.Main) { renewStream(mediaStream) }
+			}
 		})
 	}
 
@@ -135,6 +139,24 @@ class MediaStreamService internal constructor(
 		Timber.w("Direct play of $entry was refused by the player, asking the server to convert it")
 		entry.directPlayFailed = true
 		reloadCurrentStream()
+	}
+
+	private var renewing: PlayableMediaStream? = null
+
+	/**
+	 * Ask the server for a new session in place of a failed one, once however often play is pressed
+	 * meanwhile. Only ever on a press of play, so a stream that keeps failing is not asked for in a loop.
+	 */
+	private suspend fun renewStream(mediaStream: PlayableMediaStream) {
+		if (renewing === mediaStream || manager.queue.entry.value?.mediaStream !== mediaStream) return
+
+		Timber.i("Play requested on a failed converted stream, asking the server for a new one")
+		renewing = mediaStream
+		try {
+			reloadCurrentStream()
+		} finally {
+			renewing = null
+		}
 	}
 
 	/**
