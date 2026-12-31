@@ -58,10 +58,11 @@ internal class MediaSessionPlayer(
 			add(COMMAND_STOP)
 			add(COMMAND_SEEK_TO_DEFAULT_POSITION)
 			add(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
-			val allowPrevious = manager.queue.entryIndex.value > 0
+			// Shuffled, the place in the list says nothing about what was heard and what is still to come
+			val allowPrevious = manager.queue.entryIndex.value > 0 || runBlocking { manager.queue.peekPrevious() } != null
 			addIf(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, allowPrevious)
 			addIf(COMMAND_SEEK_TO_PREVIOUS, allowPrevious)
-			val allowNext = manager.queue.entryIndex.value < (manager.queue.estimatedSize - 1)
+			val allowNext = runBlocking { manager.queue.peekNext() } != null
 			addIf(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, allowNext)
 			addIf(COMMAND_SEEK_TO_NEXT, allowNext)
 			// add(COMMAND_SEEK_TO_MEDIA_ITEM)
