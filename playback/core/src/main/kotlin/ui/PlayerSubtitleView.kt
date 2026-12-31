@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AttributeSet
 import android.widget.FrameLayout
 import org.jellyfin.playback.core.PlaybackManager
+import org.jellyfin.playback.core.model.SubtitleAppearance
 
 /**
  * A view that is used to display the subtitle output of the playing media.
@@ -16,6 +17,9 @@ class PlayerSubtitleView @JvmOverloads constructor(
 	defStyleRes: Int = 0,
 ) : FrameLayout(context, attrs, defStyleAttr, defStyleRes) {
 	lateinit var playbackManager: PlaybackManager
+
+	/** Read when the view is attached. Null leaves the look to the player. */
+	var appearance: SubtitleAppearance? = null
 
 	override fun onAttachedToWindow() {
 		super.onAttachedToWindow()

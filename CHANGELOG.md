@@ -5,6 +5,7 @@ Version `0.20.0-hero.N`, versionCode `2000NN`, tag `v0.20.0-hero.N`.
 Every commit that changes `app/` adds its line here, under `Unreleased` until the build is tagged.
 
 ## Unreleased
+- The subtitle settings work (task 293, upstream 775d6e713): size, weight, colour, background, outline and height were never passed to the player. Text subtitles look different on every TV after this: by default white with a black outline, no black box. Picture subtitles (PGS) have their own look. Tests: SubtitleViewAndRetryTests 4.
 - Play after a failed conversion asks the server for a new session, at the same place (task 293, found by linus while checking upstream PR #19075): the old one was asked for again, which the server never answers. Once per press, never by itself. Tests: RenewStreamTests 5, SubtitleViewAndRetryTests 3.
 - The Next Up row of a series no longer skips episodes when a file holds two of them or a number is missing (task 293, upstream PRs #5901 and #6067; The Creature Cases): the server is asked for the episodes after this one, not after its number. Tests: NextUpEpisodesTests 3.
 - The time moves when you skip while paused (task 293, upstream 5e0245423): it stood still until Play. Read four times a second while paused, not once (ours). Tests: PausedPositionTests 4.

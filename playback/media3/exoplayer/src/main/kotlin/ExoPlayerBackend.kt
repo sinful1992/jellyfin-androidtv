@@ -2,11 +2,16 @@ package org.jellyfin.playback.media3.exoplayer
 
 import android.app.ActivityManager
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.util.TypedValue
 import androidx.annotation.VisibleForTesting
 import android.os.Handler
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.core.content.getSystemService
+import androidx.core.graphics.TypefaceCompat
+import androidx.core.graphics.alpha
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -30,6 +35,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.util.EventLogger
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.TsExtractor
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 import io.github.peerless2012.ass.media.AssHandler
 import io.github.peerless2012.ass.media.factory.AssRenderersFactory
@@ -55,6 +61,7 @@ import org.jellyfin.playback.core.mediastream.selectedSubtitleStreamIndex
 import org.jellyfin.playback.core.mediastream.subtitleStreamIndexPicked
 import org.jellyfin.playback.core.model.PlayState
 import org.jellyfin.playback.core.model.PositionInfo
+import org.jellyfin.playback.core.model.SubtitleAppearance
 import org.jellyfin.playback.core.queue.QueueEntry
 import org.jellyfin.playback.core.support.PlaySupportReport
 import org.jellyfin.playback.core.timedevent.TimedEvent
@@ -440,6 +447,8 @@ class ExoPlayerBackend(
 		if (surfaceView != null) {
 			if (subtitleView == null) {
 				subtitleView = SubtitleView(surfaceView.context).apply {
+					surfaceView.appearance?.let { applyAppearance(it) }
+
 					if (exoPlayerOptions.enableLibass) {
 						addView(AssSubtitleView(surfaceView.context, assHandler))
 					}
@@ -451,6 +460,21 @@ class ExoPlayerBackend(
 			(subtitleView?.parent as? ViewGroup)?.removeView(subtitleView)
 			subtitleView = null
 		}
+	}
+
+	private fun SubtitleView.applyAppearance(appearance: SubtitleAppearance) {
+		setStyle(
+			CaptionStyleCompat(
+				appearance.textColor,
+				appearance.backgroundColor,
+				Color.TRANSPARENT,
+				if (appearance.outlineColor.alpha == 0) CaptionStyleCompat.EDGE_TYPE_NONE else CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+				appearance.outlineColor,
+				TypefaceCompat.create(context, Typeface.DEFAULT, appearance.textWeight, false),
+			)
+		)
+		setFixedTextSize(TypedValue.COMPLEX_UNIT_DIP, appearance.textSizeDp)
+		setBottomPaddingFraction(appearance.bottomPaddingFraction)
 	}
 
 	override fun prepareItem(item: QueueEntry) {
