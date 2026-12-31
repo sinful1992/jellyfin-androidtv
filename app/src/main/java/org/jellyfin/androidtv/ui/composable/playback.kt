@@ -31,23 +31,31 @@ fun rememberQueueEntry(
 	playbackManager.queue.entry
 }.collectAsState()
 
+/** How soon a skip made while paused shows in the time. */
+private val PausedPositionInterval = 250.milliseconds
+
 @Composable
 fun rememberPlayerPositionInfo(
 	playbackManager: PlaybackManager = koinInject(),
 	precision: Duration = 1.seconds
 ): MutableState<PositionInfo> {
 	val playState by playbackManager.state.playState.collectAsState()
-	val playing = playState == PlayState.PLAYING
 
-	val positionInfo = remember { mutableStateOf(playbackManager.state.positionInfo) }
+	val positionInfo = remember(playbackManager) { mutableStateOf(playbackManager.state.positionInfo) }
 
-	LaunchedEffect(playing, precision) {
-		val precisionMs = precision.inWholeMilliseconds
+	LaunchedEffect(playbackManager, playState, precision) {
+		val precisionMs = precision.inWholeMilliseconds.coerceAtLeast(1)
 
-		while (playing) {
+		while (true) {
 			positionInfo.value = playbackManager.state.positionInfo
 
-			delay(precisionMs - (positionInfo.value.active.inWholeMilliseconds % precisionMs))
+			when (playState) {
+				PlayState.PLAYING -> delay(precisionMs - (positionInfo.value.active.inWholeMilliseconds % precisionMs))
+				// The position is not reactive and a seek leaves the player paused, so it has to be
+				// looked at. An unchanged one redraws nothing.
+				PlayState.PAUSED -> delay(precision.coerceIn(1.milliseconds, PausedPositionInterval))
+				else -> break
+			}
 		}
 	}
 
