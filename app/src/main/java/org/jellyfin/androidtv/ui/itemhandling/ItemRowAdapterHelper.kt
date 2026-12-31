@@ -100,6 +100,13 @@ fun ItemRowAdapter.retrieveResumeItems(api: ApiClient, query: GetResumeItemsRequ
 	}
 }
 
+/**
+ * The next up episode and the ones after it in its season. The server counts from the episode itself
+ * rather than its number: a file with two episodes or a missing number makes those run apart.
+ */
+internal fun startingWith(nextUp: BaseItemDto, episodes: List<BaseItemDto>): List<BaseItemDto> =
+	listOf(nextUp) + episodes.filter { it.id != nextUp.id }
+
 fun ItemRowAdapter.retrieveNextUpItems(api: ApiClient, query: GetNextUpRequest) {
 	ProcessLifecycleOwner.get().lifecycleScope.launch {
 		runCatching {
@@ -109,22 +116,22 @@ fun ItemRowAdapter.retrieveNextUpItems(api: ApiClient, query: GetNextUpRequest) 
 
 			// Some special flavor for series, used in FullDetailsFragment
 			val firstNextUp = response.items.firstOrNull()
-			if (query.seriesId != null && response.items.size == 1 && firstNextUp?.seasonId != null && firstNextUp.indexNumber != null) {
+			val seriesId = query.seriesId
+			val seasonId = firstNextUp?.seasonId
+			if (seriesId != null && response.items.size == 1 && firstNextUp != null && seasonId != null) {
 				// If we have exactly 1 episode returned, the series is currently partially watched
 				// we want to query the server for all episodes in the same season starting from
 				// this one to create a list of all unwatched episodes
 				val episodesResponse = withContext(Dispatchers.IO) {
-					api.itemsApi.getItems(
-						parentId = firstNextUp.seasonId,
-						startIndex = firstNextUp.indexNumber,
+					api.tvShowsApi.getEpisodes(
+						seriesId = seriesId,
+						seasonId = seasonId,
+						startItemId = firstNextUp.id,
+						isMissing = false,
 					).content
 				}
 
-				// Combine the next up episode with the additionally retrieved episodes
-				val items = buildList {
-					add(firstNextUp)
-					addAll(episodesResponse.items)
-				}
+				val items = startingWith(firstNextUp, episodesResponse.items)
 
 				setItems(
 					items = items,

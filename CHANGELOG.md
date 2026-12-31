@@ -5,6 +5,7 @@ Version `0.20.0-hero.N`, versionCode `2000NN`, tag `v0.20.0-hero.N`.
 Every commit that changes `app/` adds its line here, under `Unreleased` until the build is tagged.
 
 ## Unreleased
+- The Next Up row of a series no longer skips episodes when a file holds two of them or a number is missing (task 293, upstream PRs #5901 and #6067; The Creature Cases): the server is asked for the episodes after this one, not after its number. Tests: NextUpEpisodesTests 3.
 - The time moves when you skip while paused (task 293, upstream 5e0245423): it stood still until Play. Read four times a second while paused, not once (ours). Tests: PausedPositionTests 4.
 - "Play from here" in a list of videos starts at the chosen video (task 293, upstream a2983c516): the player always began with the first. A shuffled list keeps every video and starts from its beginning (ours). Tests: LaunchFromHereTests 3, PlayFromHereTests 4.
 - Shuffle plays every song once and all of them (task 293, upstream PR #6116): it could pick the same song again and stop early, about 18 plays into a list of 50. Songs lined up from one album no longer reach the next, a removed song no longer shortens the next queue, and a shuffled list opens with a random song instead of always the first (ours). Tests: ShuffleOrderIndexProviderTests 8, QueueClearTests 3.
