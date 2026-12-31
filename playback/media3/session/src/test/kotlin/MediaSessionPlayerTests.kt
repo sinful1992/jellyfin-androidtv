@@ -105,6 +105,28 @@ class MediaSessionPlayerTests {
 	}
 
 	@Test
+	fun `a new list keeps every song when it starts over an old one`() {
+		player(PlaybackOrder.DEFAULT)
+		repeat(20) { round ->
+			val list = List(6) { QueueEntry().apply { metadata = QueueEntryMetadata(mediaId = "round $round song $it") } }
+			queue.clear()
+			queue.addSupplier(object : QueueSupplier {
+				override val size = list.size
+				override suspend fun getItem(index: Int): QueueEntry? {
+					// Building an entry takes a moment
+					Thread.sleep(15)
+					return list.getOrNull(index)
+				}
+			})
+			repeat(20) { if (queue.entry.value == null) settle() }
+			settle()
+			val loaded = queue.entries.value
+			assertEquals(list.take(loaded.size), loaded)
+			assertEquals(list.first(), queue.entry.value)
+		}
+	}
+
+	@Test
 	fun `a list in its own order ends at its last song`() {
 		val player = player(PlaybackOrder.DEFAULT)
 		assertFalse(player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS))
