@@ -11,9 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.times
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.TypefaceCompat
 import androidx.core.graphics.alpha
@@ -24,6 +23,7 @@ import androidx.media3.ui.SubtitleView
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
+import org.jellyfin.androidtv.ui.player.base.subtitleTextSizeFraction
 import org.jellyfin.design.Tokens
 
 @OptIn(UnstableApi::class)
@@ -37,10 +37,12 @@ fun SubtitleStylePreview(
 	subtitlesTextSize: Float = userPreferences[UserPreferences.subtitlesTextSize],
 ) {
 	val context = LocalContext.current
+	// As large as over a film that fills the screen
+	val textSize = subtitleTextSizeFraction(subtitlesTextSize) * context.resources.displayMetrics.heightPixels
 	SubtitleStylePreview(
 		text = stringResource(R.string.subtitle_preview_text),
 		textColor = subtitlesTextColor.toInt(),
-		textSize = subtitlesTextSize,
+		textSize = textSize,
 		backgroundColor = subtitlesBackgroundColor.toInt(),
 		edgeType = if (subtitleTextStrokeColor.toInt().alpha > 0) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
 		edgeColor = subtitleTextStrokeColor.toInt(),
@@ -48,7 +50,7 @@ fun SubtitleStylePreview(
 		modifier = Modifier
 			.background(Tokens.Color.colorBluegrey800, JellyfinTheme.shapes.large)
 			.fillMaxWidth()
-			.height(subtitlesTextSize * 3.dp)
+			.height(with(LocalDensity.current) { (textSize * 3).toDp() })
 			.clip(JellyfinTheme.shapes.large)
 	)
 	Spacer(Modifier.height(Tokens.Space.spaceSm))
@@ -59,7 +61,8 @@ fun SubtitleStylePreview(
 fun SubtitleStylePreview(
 	modifier: Modifier = Modifier,
 	text: String = stringResource(R.string.app_name),
-	textSize: Float = 12f,
+	/** In pixels. */
+	textSize: Float,
 	textColor: Int = CaptionStyleCompat.DEFAULT.foregroundColor,
 	backgroundColor: Int = CaptionStyleCompat.DEFAULT.backgroundColor,
 	edgeType: Int = CaptionStyleCompat.EDGE_TYPE_OUTLINE,
@@ -69,7 +72,7 @@ fun SubtitleStylePreview(
 	modifier = modifier,
 	factory = ::SubtitleView,
 	update = { view ->
-		view.setFixedTextSize(TypedValue.COMPLEX_UNIT_DIP, textSize)
+		view.setFixedTextSize(TypedValue.COMPLEX_UNIT_PX, textSize)
 
 		view.setStyle(
 			CaptionStyleCompat(

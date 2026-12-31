@@ -5,6 +5,7 @@ Version `0.20.0-hero.N`, versionCode `2000NN`, tag `v0.20.0-hero.N`.
 Every commit that changes `app/` adds its line here, under `Unreleased` until the build is tagged.
 
 ## Unreleased
+- Subtitle text has the same size on every TV (task 293, found on the SK4: 36 px, 58 before): the size setting is now a part of the picture's height, not dp, which depends on the density a box reports. The default is the size the player itself uses. The preview in Settings follows. Tests: SubtitleTextSizeTests 1, SubtitleViewAndRetryTests.
 - The blue bar moves with the time when you skip while paused (task 293, found on the SK4): the repair below covered the time only. Tests: PausedPositionTests 2 more.
 - Removing the song that plays no longer skips another one (task 293, found by linus): the song before it counted as played, so shuffle left it out and "previous" went to it twice. The last unheard song starts too. Tests: QueueClearTests 3 more.
 - Player library media3 1.11.2 (task 293): the time shown for music stays right when one song runs into the next; it could be up to 10 seconds off.

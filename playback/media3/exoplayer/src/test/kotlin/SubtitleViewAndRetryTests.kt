@@ -1,10 +1,10 @@
 package org.jellyfin.playback.media3.exoplayer
 
 import android.graphics.Color
-import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import androidx.media3.common.Player
+import androidx.media3.common.text.Cue
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 import androidx.test.core.app.ApplicationProvider
@@ -55,7 +55,7 @@ class SubtitleViewAndRetryTests {
 	private inline fun <reified T> View.read(name: String): T =
 		SubtitleView::class.java.getDeclaredField(name).apply { isAccessible = true }.get(this) as T
 
-	private val look = SubtitleAppearance(Color.YELLOW, Color.BLUE, Color.RED, 700, 36f, 0.2f)
+	private val look = SubtitleAppearance(Color.YELLOW, Color.BLUE, Color.RED, 700, 0.08f, 0.2f)
 
 	@Test
 	fun theSettingsReachTheView() {
@@ -68,8 +68,9 @@ class SubtitleViewAndRetryTests {
 		// Robolectric has no fonts, so the weight itself is only seen on a TV
 		assertNotSame(CaptionStyleCompat.DEFAULT.typeface, style.typeface)
 		assertEquals(0.2f, view.read<Float>("bottomPaddingFraction"))
-		val pixels = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 36f, view.resources.displayMetrics)
-		assertEquals(pixels, view.read<Float>("defaultTextSize"))
+		assertEquals(0.08f, view.read<Float>("defaultTextSize"))
+		// A part of the height, so a box that reports a low density does not get small text
+		assertEquals(Cue.TEXT_SIZE_TYPE_FRACTIONAL, view.read<Int>("defaultTextSizeType"))
 	}
 
 	@Test

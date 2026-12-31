@@ -4,7 +4,6 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.util.TypedValue
 import androidx.annotation.VisibleForTesting
 import android.os.Handler
 import android.view.ViewGroup
@@ -481,7 +480,7 @@ class ExoPlayerBackend(
 				TypefaceCompat.create(context, Typeface.DEFAULT, appearance.textWeight, false),
 			)
 		)
-		setFixedTextSize(TypedValue.COMPLEX_UNIT_DIP, appearance.textSizeDp)
+		setFractionalTextSize(appearance.textSizeFraction)
 		setBottomPaddingFraction(appearance.bottomPaddingFraction)
 	}
 

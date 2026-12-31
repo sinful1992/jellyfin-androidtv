@@ -9,7 +9,8 @@ data class SubtitleAppearance(
 	/** Fully transparent for no outline. */
 	@ColorInt val outlineColor: Int,
 	val textWeight: Int,
-	val textSizeDp: Float,
+	/** Height of the text, as a part of the height of the view. */
+	val textSizeFraction: Float,
 	/** Space below the text, as a part of the height of the view. */
 	val bottomPaddingFraction: Float,
 )
