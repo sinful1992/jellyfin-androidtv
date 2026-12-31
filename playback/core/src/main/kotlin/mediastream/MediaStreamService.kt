@@ -169,17 +169,71 @@ class MediaStreamService internal constructor(
 	 * change is in flight cannot cancel it.
 	 */
 	fun applyAudioTrackSelection(index: Int) = coroutineScope.launch(Dispatchers.Main) {
-		if (manager.backend.selectAudioTrack(index)) return@launch
+		if (manager.backend.selectAudioTrack(index)) {
+			val entry = manager.queue.entry.value ?: return@launch
+			val before = entry.automaticSubtitleStreamIndex
+			entry.pickAutomaticSubtitle()
+			if (entry.automaticSubtitleStreamIndex != before) showSubtitle(entry)
+			return@launch
+		}
 		reloadCurrentStream()
 	}
 
 	/**
-	 * Apply the subtitle track the current entry has selected.
+	 * Apply the subtitle track the current entry has to show, see [shownSubtitleStreamIndex].
 	 * @see applyAudioTrackSelection
 	 */
-	fun applySubtitleTrackSelection(index: Int) = coroutineScope.launch(Dispatchers.Main) {
-		if (manager.backend.selectSubtitleTrack(index)) return@launch
+	fun applySubtitleTrackSelection() = coroutineScope.launch(Dispatchers.Main) {
+		manager.queue.entry.value?.let { showSubtitle(it) }
+	}
+
+	private suspend fun showSubtitle(entry: QueueEntry) {
+		if (manager.backend.selectSubtitleTrack(entry.shownSubtitleStreamIndex ?: MediaStreamSubtitleTrack.INDEX_NONE)) return
+
+		// Not worth another stream, which would come without it anyway.
+		if (entry.automaticSubtitleStreamIndex != null) {
+			entry.automaticSubtitleStreamIndex = null
+			if (manager.backend.selectSubtitleTrack(MediaStreamSubtitleTrack.INDEX_NONE)) return
+		}
 		reloadCurrentStream()
+	}
+
+	/**
+	 * The forced track in the language of the audio [entry] plays, or null when there is none or it
+	 * cannot be shown: only a file that plays directly still has its tracks to choose from. In a
+	 * converted one the server would have to burn it in, converting video it could have copied.
+	 */
+	fun findForcedSubtitle(entry: QueueEntry): Int? {
+		val stream = entry.mediaStream ?: return null
+		if (stream.conversionMethod != MediaConversionMethod.None) return null
+
+		return TrackPreference.OFF.pick(
+			tracks = stream.tracks.filterIsInstance<MediaStreamSubtitleTrack>().filterNot { it.isExternal },
+			audioLanguage = playingAudioLanguage(stream.tracks, entry.selectedAudioStreamIndex, stream.defaultAudioLanguage),
+		)?.takeIf { it != MediaStreamSubtitleTrack.INDEX_NONE }
+	}
+
+	/** Show the forced track when nothing else is shown. A choice made on this entry stands. */
+	private fun QueueEntry.pickAutomaticSubtitle() {
+		val isOff = when (selectedSubtitleStreamIndex) {
+			null -> mediaStream?.defaultSubtitleStreamIndex == MediaStreamSubtitleTrack.INDEX_NONE
+			// Turned off here with the forced track left on. Without one it was hidden as well.
+			MediaStreamSubtitleTrack.INDEX_NONE -> automaticSubtitleStreamIndex != null
+			else -> false
+		}
+		automaticSubtitleStreamIndex = if (isOff) findForcedSubtitle(this) else null
+	}
+
+	/** The language of the selected audio, else of the one the server picked, else of the file's default. */
+	private fun playingAudioLanguage(
+		tracks: Collection<MediaStreamTrack>,
+		selectedIndex: Int?,
+		defaultLanguage: String?,
+	): String? {
+		val audioTracks = tracks.filterIsInstance<MediaStreamAudioTrack>()
+		return audioTracks.firstOrNull { it.index == selectedIndex }?.language
+			?: defaultLanguage
+			?: (audioTracks.firstOrNull { it.isDefault } ?: audioTracks.firstOrNull())?.language
 	}
 
 	/**
@@ -224,6 +278,7 @@ class MediaStreamService internal constructor(
 		}
 
 		entry.mediaStream = stream
+		entry.pickAutomaticSubtitle()
 
 		// Read now and not before the resolve: a pause or a play pressed while the server was
 		// being asked is the state to keep.
@@ -273,12 +328,14 @@ class MediaStreamService internal constructor(
 		val stream = mediaStream ?: return
 		this.preferredAudioLanguage = carriedTracks(this).audio?.language
 
-		val changed = selectCarriedTracks(stream.tracks)
+		val changed = selectCarriedTracks(stream.tracks, stream.defaultAudioLanguage)
 		touchCarriedTracks()
 
 		if (changed && stream.conversionMethod != MediaConversionMethod.None) {
 			resolveMediaStream(this)?.let { mediaStream = it }
 		}
+
+		pickAutomaticSubtitle()
 	}
 
 	/**
@@ -289,19 +346,17 @@ class MediaStreamService internal constructor(
 	 */
 	private fun QueueEntry.selectCarriedTracks(
 		tracks: Collection<MediaStreamTrack>,
+		defaultAudioLanguage: String? = null,
 		subtitleOnlyIfNone: Boolean = false,
 	): Boolean {
 		val carried = carriedTracks(this)
 		val audioTracks = tracks.filterIsInstance<MediaStreamAudioTrack>()
 
 		val audioIndex = carried.audio?.pick(audioTracks)
-		// Turning subtitles off keeps the forced ones for the audio that will actually play.
-		val playingAudio = audioTracks.firstOrNull { it.index == (audioIndex ?: selectedAudioStreamIndex) }
-			?: audioTracks.firstOrNull { it.isDefault }
-			?: audioTracks.firstOrNull()
 		val subtitleIndex = carried.subtitle?.pick(
 			tracks.filterIsInstance<MediaStreamSubtitleTrack>(),
-			audioLanguage = playingAudio?.language,
+			// Turning subtitles off keeps the forced ones for the audio that will actually play.
+			audioLanguage = playingAudioLanguage(tracks, audioIndex ?: selectedAudioStreamIndex, defaultAudioLanguage),
 		)?.takeIf { !subtitleOnlyIfNone || it == MediaStreamSubtitleTrack.INDEX_NONE }
 
 		var changed = false

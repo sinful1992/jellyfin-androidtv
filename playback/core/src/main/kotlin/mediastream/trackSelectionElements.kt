@@ -8,6 +8,7 @@ import org.jellyfin.playback.core.queue.QueueEntry
 private val selectedAudioStreamIndexKey = ElementKey<Int>("SelectedAudioStreamIndex")
 private val preferredAudioLanguageKey = ElementKey<String>("PreferredAudioLanguage")
 private val selectedSubtitleStreamIndexKey = ElementKey<Int>("SelectedSubtitleStreamIndex")
+private val automaticSubtitleStreamIndexKey = ElementKey<Int>("AutomaticSubtitleStreamIndex")
 private val trackCarryGroupKey = ElementKey<String>("TrackCarryGroup")
 private val audioStreamIndexPickedKey = ElementKey<Boolean>("AudioStreamIndexPicked")
 private val subtitleStreamIndexPickedKey = ElementKey<Boolean>("SubtitleStreamIndexPicked")
@@ -42,6 +43,30 @@ var QueueEntry.selectedSubtitleStreamIndex by element(selectedSubtitleStreamInde
  * @see selectedSubtitleStreamIndex
  */
 val QueueEntry.selectedSubtitleStreamIndexFlow by elementFlow(selectedSubtitleStreamIndexKey)
+
+/**
+ * The forced track the app shows by itself while subtitles are off, as a media source index, or null
+ * for none. Kept apart from [selectedSubtitleStreamIndex] because that is sent to the server, which
+ * would burn the track into a converted stream.
+ */
+var QueueEntry.automaticSubtitleStreamIndex by element(automaticSubtitleStreamIndexKey)
+
+/**
+ * Get the flow of [automaticSubtitleStreamIndex].
+ * @see automaticSubtitleStreamIndex
+ */
+val QueueEntry.automaticSubtitleStreamIndexFlow by elementFlow(automaticSubtitleStreamIndexKey)
+
+/**
+ * The subtitle track to show for this [QueueEntry]: the selected one, else the one the app picked
+ * while subtitles are off, else the server's default. [MediaStreamSubtitleTrack.INDEX_NONE] for
+ * none, or null when nothing says so and it is left to the player.
+ */
+val QueueEntry.shownSubtitleStreamIndex: Int?
+	get() = selectedSubtitleStreamIndex?.takeUnless { it == MediaStreamSubtitleTrack.INDEX_NONE }
+		?: automaticSubtitleStreamIndex
+		?: selectedSubtitleStreamIndex
+		?: mediaStream?.defaultSubtitleStreamIndex
 
 /**
  * The language the audio track should be in for this [QueueEntry], as the ISO code the server uses.

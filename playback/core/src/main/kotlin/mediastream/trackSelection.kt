@@ -51,8 +51,15 @@ fun PlaybackManager.selectAudioStream(index: Int) {
  */
 fun PlaybackManager.selectSubtitleStream(index: Int) {
 	val entry = queue.entry.value ?: return
-	if (entry.selectedSubtitleStreamIndex == index) return
+	val shown = entry.shownSubtitleStreamIndex
+	if (entry.selectedSubtitleStreamIndex == index && shown == index) return
 
+	// Off leaves the lines a forced track translates, as it does for the entries that follow. Asked
+	// for while only those show, it hides them too.
+	entry.automaticSubtitleStreamIndex = when {
+		index != MediaStreamSubtitleTrack.INDEX_NONE || shown == MediaStreamSubtitleTrack.INDEX_NONE -> null
+		else -> mediaStreamService.findForcedSubtitle(entry).takeIf { it != shown }
+	}
 	entry.selectedSubtitleStreamIndex = index
 	entry.subtitleStreamIndexPicked = true
 	mediaStreamService.carriedTracks(entry).subtitle = when (index) {
@@ -63,5 +70,5 @@ fun PlaybackManager.selectSubtitleStream(index: Int) {
 			.firstOrNull { it.index == index }
 			?.let(TrackPreference::of)
 	}
-	mediaStreamService.applySubtitleTrackSelection(index)
+	mediaStreamService.applySubtitleTrackSelection()
 }

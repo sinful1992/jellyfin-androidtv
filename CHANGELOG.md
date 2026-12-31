@@ -5,6 +5,7 @@ Version `0.20.0-hero.N`, versionCode `2000NN`, tag `v0.20.0-hero.N`.
 Every commit that changes `app/` adds its line here, under `Unreleased` until the build is tagged.
 
 ## Unreleased
+- The subtitles that belong to the original film (foreign lines) show while subtitles are off (task 293, USER: Spies in Disguise). The app shows the track that is flagged forced in the language of the sound, when the file plays directly. In a converted film it does not: the server would have to burn it in. "None" over a full track leaves the forced one, "None" again hides it, and the menu marks the track that shows. Tests: ForcedSubtitleTests 14.
 - The subtitle settings work (task 293, upstream 775d6e713): size, weight, colour, background, outline and height were never passed to the player. Text subtitles look different on every TV after this: by default white with a black outline, no black box. Picture subtitles (PGS) have their own look. Tests: SubtitleViewAndRetryTests 4.
 - Play after a failed conversion asks the server for a new session, at the same place (task 293, found by linus while checking upstream PR #19075): the old one was asked for again, which the server never answers. Once per press, never by itself. Tests: RenewStreamTests 5, SubtitleViewAndRetryTests 3.
 - The Next Up row of a series no longer skips episodes when a file holds two of them or a number is missing (task 293, upstream PRs #5901 and #6067; The Creature Cases): the server is asked for the episodes after this one, not after its number. Tests: NextUpEpisodesTests 3.

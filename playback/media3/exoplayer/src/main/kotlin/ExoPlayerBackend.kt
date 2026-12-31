@@ -51,6 +51,7 @@ import org.jellyfin.playback.core.mediastream.MediaStreamSubtitleTrack
 import org.jellyfin.playback.core.mediastream.MediaStreamTrack
 import org.jellyfin.playback.core.mediastream.PlayableMediaStream
 import org.jellyfin.playback.core.mediastream.audioStreamIndexPicked
+import org.jellyfin.playback.core.mediastream.automaticSubtitleStreamIndex
 import org.jellyfin.playback.core.mediastream.mediaStream
 import org.jellyfin.playback.core.mediastream.mediatype.MediaType
 import org.jellyfin.playback.core.mediastream.mediatype.mediaType
@@ -58,6 +59,7 @@ import org.jellyfin.playback.core.mediastream.normalizationGain
 import org.jellyfin.playback.core.mediastream.preferredAudioLanguage
 import org.jellyfin.playback.core.mediastream.selectedAudioStreamIndex
 import org.jellyfin.playback.core.mediastream.selectedSubtitleStreamIndex
+import org.jellyfin.playback.core.mediastream.shownSubtitleStreamIndex
 import org.jellyfin.playback.core.mediastream.subtitleStreamIndexPicked
 import org.jellyfin.playback.core.model.PlayState
 import org.jellyfin.playback.core.model.PositionInfo
@@ -187,8 +189,14 @@ class ExoPlayerBackend(
 		pending.subtitleIndex?.let { index ->
 			if (!selectSubtitleTrack(index) && isDirectPlay) {
 				Timber.w("Subtitle track $index could not be selected, keeping the default")
-				entry.selectedSubtitleStreamIndex = null
-				entry.subtitleStreamIndexPicked = null
+				if (entry.automaticSubtitleStreamIndex != null) {
+					// Subtitles are off, so without the forced track there is none to show.
+					entry.automaticSubtitleStreamIndex = null
+					selectSubtitleTrack(MediaStreamSubtitleTrack.INDEX_NONE)
+				} else {
+					entry.selectedSubtitleStreamIndex = null
+					entry.subtitleStreamIndexPicked = null
+				}
 			}
 		}
 	}
@@ -544,7 +552,7 @@ class ExoPlayerBackend(
 		pendingTrackSelection = PendingTrackSelection(
 			stream,
 			item.selectedAudioStreamIndex,
-			item.selectedSubtitleStreamIndex ?: stream.defaultSubtitleStreamIndex,
+			item.shownSubtitleStreamIndex,
 		)
 
 		var preparedItemIndex = (0 until exoPlayer.mediaItemCount).firstOrNull { index ->
