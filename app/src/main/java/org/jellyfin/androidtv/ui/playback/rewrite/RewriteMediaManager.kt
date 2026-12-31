@@ -29,6 +29,16 @@ import org.jellyfin.sdk.model.api.MediaType
 import kotlin.time.Duration
 
 @Suppress("TooManyFunctions")
+/**
+ * The whole list, starting with a random song or the one asked for. The queue plays its first
+ * entry before it shuffles, so the list as it is would always open with the same song.
+ */
+internal fun startShuffled(items: List<BaseItemDto>, position: Int): List<BaseItemDto> {
+	if (items.isEmpty()) return items
+	val first = if (position in 1..items.lastIndex) position else items.indices.random()
+	return listOf(items[first]) + items.filterIndexed { index, _ -> index != first }
+}
+
 class RewriteMediaManager(
 	private val api: ApiClient,
 	private val playbackManager: PlaybackManager,
@@ -150,7 +160,7 @@ class RewriteMediaManager(
 		get() = playbackManager.state.playState.value == PlayState.PLAYING
 
 	override fun playNow(context: Context, items: List<BaseItemDto>, position: Int, shuffle: Boolean) {
-		val filteredItems = items.drop(position)
+		val filteredItems = if (shuffle) startShuffled(items, position) else items.drop(position)
 
 		playbackManager.state.setPlaybackOrder(if (shuffle) PlaybackOrder.SHUFFLE else PlaybackOrder.DEFAULT)
 		playbackManager.queue.clear()

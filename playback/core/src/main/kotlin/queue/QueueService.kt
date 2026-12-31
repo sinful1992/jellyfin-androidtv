@@ -136,10 +136,12 @@ class QueueService internal constructor() : PlayerService(), Queue {
 		currentSupplierIndex = 0
 		currentSupplierEntryIndex = 0
 		fetchedEntries.clear()
+		removedEntries = 0
 		_entries.value = emptyList()
 		_entry.value = null
 		_entryIndex.value = Queue.INDEX_NONE
 		currentQueueIndicesPlayed.clear()
+		orderIndexProvider.reset()
 	}
 
 	// Preloading
