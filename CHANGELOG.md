@@ -5,7 +5,7 @@ Version `0.20.0-hero.N`, versionCode `2000NN`, tag `v0.20.0-hero.N`.
 Every commit that changes `app/` adds its line here, under `Unreleased` until the build is tagged.
 
 ## Unreleased
-- Skipping to the exact end of an intro, recap or credits leaves it, and of two that touch the first ends before the second starts (task 293, upstream 29d134991). Tests: TimedEventStateTests 4 (ours).
+- Small upstream change taken, nothing visible (task 293, upstream 29d134991): a timed block ends when a seek lands on its end, and before a block that touches it starts. Only the intro and credits skipping uses these blocks, and it does not react to seeks. Tests: TimedEventStateTests 4 (ours).
 - The remote's Next key works on the last song of a shuffled list while songs are still to come (task 293, found on the SK4), and Previous on the first one. The media session looked at the place in the list, not at what was heard. The keys look ahead only while something is playing, so a list that starts over another one keeps every song (found by linus). Tests: MediaSessionPlayerTests 4.
 - Subtitle text has the same size on every TV (task 293, found on the SK4: 36 px, 58 before): the size setting is now a part of the picture's height, not dp, which depends on the density a box reports. The default is the size the player itself uses. The preview in Settings follows. Tests: SubtitleTextSizeTests 1, SubtitleViewAndRetryTests.
 - The blue bar moves with the time when you skip while paused (task 293, found on the SK4): the repair below covered the time only. Tests: PausedPositionTests 2 more.
