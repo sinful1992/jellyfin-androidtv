@@ -67,7 +67,10 @@ class PlaybackLauncher(
 			val items = if (shuffle) items.shuffled() else items
 
 			videoQueueManager.setCurrentVideoQueue(items.toList())
-			videoQueueManager.setCurrentMediaPosition(itemsPosition)
+			// Both positions belong to the list as it was given: shuffled, another item sits there
+			// and playback starts at the first one, from its beginning.
+			videoQueueManager.setCurrentMediaPosition(if (shuffle) 0 else itemsPosition)
+			val position = if (shuffle) null else position
 
 			if (items.isEmpty()) return
 

@@ -99,7 +99,7 @@ class VideoPlayerFragment : Fragment() {
 		val startPosition = arguments?.getInt(EXTRA_POSITION)?.milliseconds ?: Duration.ZERO
 		val queueSupplier = RewriteMediaManager.BaseItemQueueSupplier(
 			api,
-			videoQueueManager.getCurrentVideoQueue(),
+			videoQueueManager.getRemainingVideoQueue(),
 			false,
 			startPosition,
 		)

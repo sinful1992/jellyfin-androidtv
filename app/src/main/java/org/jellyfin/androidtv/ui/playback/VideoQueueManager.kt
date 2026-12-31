@@ -23,6 +23,11 @@ class VideoQueueManager {
 
 	fun getCurrentMediaPosition() = _currentMediaPosition
 
+	/** The queue from the current position on, or all of it when that position is not one of its items. */
+	fun getRemainingVideoQueue(): List<BaseItemDto> =
+		if (_currentMediaPosition in _currentVideoQueue.indices) _currentVideoQueue.drop(_currentMediaPosition)
+		else _currentVideoQueue
+
 	fun clearVideoQueue() {
 		_currentVideoQueue = emptyList()
 		_currentMediaPosition = -1
