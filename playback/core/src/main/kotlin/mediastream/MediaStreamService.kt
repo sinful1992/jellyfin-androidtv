@@ -208,7 +208,7 @@ class MediaStreamService internal constructor(
 		if (stream.conversionMethod != MediaConversionMethod.None) return null
 
 		return TrackPreference.OFF.pick(
-			tracks = stream.tracks.filterIsInstance<MediaStreamSubtitleTrack>().filterNot { it.isExternal },
+			tracks = stream.tracks.filterIsInstance<MediaStreamSubtitleTrack>().filter { it.isForeignLinesOnly && !it.isExternal },
 			audioLanguage = playingAudioLanguage(stream.tracks, entry.selectedAudioStreamIndex, stream.defaultAudioLanguage),
 		)?.takeIf { it != MediaStreamSubtitleTrack.INDEX_NONE }
 	}
@@ -224,15 +224,18 @@ class MediaStreamService internal constructor(
 		automaticSubtitleStreamIndex = if (isOff) findForcedSubtitle(this) else null
 	}
 
-	/** The language of the selected audio, else of the one the server picked, else of the file's default. */
+	/**
+	 * The language of the selected audio, else of the one the server picked, else of the file's default.
+	 * Null or blank when that track names none: another track's language says nothing about it.
+	 */
 	private fun playingAudioLanguage(
 		tracks: Collection<MediaStreamTrack>,
 		selectedIndex: Int?,
 		defaultLanguage: String?,
 	): String? {
 		val audioTracks = tracks.filterIsInstance<MediaStreamAudioTrack>()
-		return audioTracks.firstOrNull { it.index == selectedIndex }?.language
-			?: defaultLanguage
+		audioTracks.firstOrNull { it.index == selectedIndex }?.let { return it.language }
+		return defaultLanguage
 			?: (audioTracks.firstOrNull { it.isDefault } ?: audioTracks.firstOrNull())?.language
 	}
 

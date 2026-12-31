@@ -16,6 +16,13 @@ fun MediaInfo.getTracks() =
 		.orEmpty()
 		.mapNotNull(MediaStream::getMediaStreamTrack)
 
+/** Blank for a track without a language, null when the server picked no track. */
+internal fun MediaInfo.getDefaultAudioLanguage() = mediaSource.defaultAudioStreamIndex?.let { index ->
+	mediaSource.mediaStreams
+		?.firstOrNull { it.type == MediaStreamType.AUDIO && it.index == index }
+		?.let { it.language.orEmpty() }
+}
+
 fun MediaStream.getMediaStreamTrack() = when (type) {
 	MediaStreamType.AUDIO -> getAudioTrack(this)
 	MediaStreamType.VIDEO -> getVideoTrack(this)

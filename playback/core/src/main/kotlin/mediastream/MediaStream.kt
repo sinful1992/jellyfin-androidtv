@@ -37,7 +37,7 @@ data class PlayableMediaStream(
 	val url: String,
 	/**
 	 * Language of the audio track the server picked for this user, from their audio language
-	 * setting, or null when it gave none.
+	 * setting. Blank when that track names no language, null when the server picked none.
 	 */
 	val defaultAudioLanguage: String? = null,
 	/**

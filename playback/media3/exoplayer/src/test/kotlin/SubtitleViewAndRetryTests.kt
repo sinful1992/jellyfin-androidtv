@@ -129,4 +129,18 @@ class SubtitleViewAndRetryTests {
 		backend.play()
 		assertEquals(emptyList<PlayableMediaStream>(), expired)
 	}
+
+	@Test
+	fun aSoundWithoutALanguagePrefersNone() {
+		for ((language, preferred) in listOf("" to emptyList(), "eng" to listOf("en"), null to emptyList())) {
+			val stream = QueueEntry().run {
+				PlayableMediaStream(
+					"x", MediaConversionMethod.None, MediaStreamContainer("mkv"), emptyList(), this, "file:///nowhere",
+					defaultAudioLanguage = language,
+				).also { mediaStream = it }
+			}
+			backend.playItem(stream.queueEntry)
+			assertEquals(preferred, backend.exoPlayer.trackSelectionParameters.preferredAudioLanguages.toList())
+		}
+	}
 }

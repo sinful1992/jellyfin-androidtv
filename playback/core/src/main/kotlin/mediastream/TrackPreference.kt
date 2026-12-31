@@ -89,6 +89,14 @@ private val MediaStreamTrack.isSdh
 		"sdh" in words || "cc" in words || "hearing" in words
 	}
 
+/**
+ * Whether this forced track holds only the lines in another language. Files also flag their full
+ * dialogue as forced. The server knows no size to tell them apart, but those have no title, or one
+ * for the hearing impaired.
+ */
+internal val MediaStreamSubtitleTrack.isForeignLinesOnly
+	get() = isForced && !name.isNullOrBlank() && !isSdh
+
 private fun String?.titleWords() = orEmpty()
 	.lowercase()
 	.split(Regex("[^\\p{L}\\p{N}]+"))

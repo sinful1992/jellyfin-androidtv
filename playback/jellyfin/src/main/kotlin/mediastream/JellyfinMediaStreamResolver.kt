@@ -191,9 +191,7 @@ class JellyfinMediaStreamResolver(
 		tracks = getTracks(),
 		queueEntry = queueEntry,
 		url = url,
-		defaultAudioLanguage = mediaSource.defaultAudioStreamIndex?.let { index ->
-			mediaSource.mediaStreams?.firstOrNull { it.type == MediaStreamType.AUDIO && it.index == index }?.language
-		},
+		defaultAudioLanguage = getDefaultAudioLanguage(),
 		// The server leaves the index out when the user's settings pick no subtitle (mode None, or
 		// nothing matching): none, as in the web client, rather than the file's default-flagged one.
 		defaultSubtitleStreamIndex = mediaSource.defaultSubtitleStreamIndex ?: MediaStreamSubtitleTrack.INDEX_NONE,

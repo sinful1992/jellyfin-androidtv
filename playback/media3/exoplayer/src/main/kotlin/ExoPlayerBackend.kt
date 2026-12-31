@@ -541,7 +541,8 @@ class ExoPlayerBackend(
 			// from the user's audio language setting: the file's default flag ranks below it, so a
 			// film whose default track is a dub still starts in the user's language. Set on every
 			// item so a stale one never lingers.
-			.setPreferredAudioLanguage(item.preferredAudioLanguage ?: stream.defaultAudioLanguage)
+			// Never blank: that would fit the language of every track.
+			.setPreferredAudioLanguage((item.preferredAudioLanguage ?: stream.defaultAudioLanguage)?.ifBlank { null })
 			.build()
 
 		// Clearing the overrides also drops the tracks chosen for this entry when its stream was

@@ -28,8 +28,18 @@ private const val NONE = MediaStreamSubtitleTrack.INDEX_NONE
 private fun audio(index: Int, language: String?, isDefault: Boolean = false) =
 	MediaStreamAudioTrack(index, "truehd", language = language, isDefault = isDefault, bitrate = 0, channels = 8, sampleRate = 48000)
 
-private fun sub(index: Int, language: String, forced: Boolean = false, isDefault: Boolean = false, external: Boolean = false) =
-	MediaStreamSubtitleTrack(index, "pgssub", language = language, isForced = forced, isDefault = isDefault, isExternal = external)
+private fun sub(
+	index: Int,
+	language: String,
+	forced: Boolean = false,
+	isDefault: Boolean = false,
+	external: Boolean = false,
+	name: String? = if (forced) "Forced only" else null,
+	hearingImpaired: Boolean = false,
+) = MediaStreamSubtitleTrack(
+	index, "pgssub",
+	name = name, language = language, isForced = forced, isDefault = isDefault, isExternal = external, isHearingImpaired = hearingImpaired,
+)
 
 /** The tracks of Spies in Disguise as the server lists them (#20850), with a French dub added. */
 private val spies = listOf(
@@ -122,6 +132,41 @@ class ForcedSubtitleTests : FunSpec({
 			.entry.shownSubtitleStreamIndex shouldBe NONE
 		Film(tracks = listOf(audio(1, null, true), sub(3, "eng", forced = true)), serverAudioLanguage = null).play()
 			.entry.shownSubtitleStreamIndex shouldBe NONE
+	}
+
+	test("a full track that is only flagged forced stays off") {
+		// Die Hard 2, Supernatural; The Green Mile; the flag the server can set
+		val full = listOf(
+			sub(3, "eng", forced = true, name = null),
+			sub(3, "eng", forced = true, name = " "),
+			sub(3, "eng", forced = true, name = "English SRT [SDH Stripped]"),
+			sub(3, "eng", forced = true, hearingImpaired = true),
+		)
+		for (track in full) {
+			val sound = audio(1, "eng", true)
+			Film(tracks = listOf(sound, track)).play().entry.shownSubtitleStreamIndex shouldBe NONE
+
+			// Nor does it stand in the way of a real one behind it
+			Film(tracks = listOf(sound, track, sub(4, "eng", forced = true))).play().entry.shownSubtitleStreamIndex shouldBe 4
+
+			// "None" over another track hides everything, and it can still be picked by hand
+			val film = Film(tracks = listOf(sound, track, sub(4, "eng")), serverSubtitle = 4).play()
+			film.manager.selectSubtitleStream(NONE)
+			film.entry.shownSubtitleStreamIndex shouldBe NONE
+			film.manager.selectSubtitleStream(3)
+			film.entry.shownSubtitleStreamIndex shouldBe 3
+		}
+	}
+
+	test("a sound without a language shows none, not the lines for the default sound") {
+		val tracks = listOf(audio(1, "eng", true), audio(2, null), sub(3, "eng", forced = true))
+		val film = Film(tracks).play()
+		film.entry.shownSubtitleStreamIndex shouldBe 3
+		film.manager.selectAudioStream(2)
+		film.entry.shownSubtitleStreamIndex shouldBe NONE
+
+		// Picked by the server: a blank language, which is not the same as no pick
+		Film(tracks, serverAudioLanguage = "").play().entry.shownSubtitleStreamIndex shouldBe NONE
 	}
 
 	test("a subtitle the server picked stands") {
