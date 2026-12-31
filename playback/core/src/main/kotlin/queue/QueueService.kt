@@ -125,8 +125,7 @@ class QueueService internal constructor() : PlayerService(), Queue {
 		orderIndexProvider.notifyRemoved(index)
 
 		// Play next entry if the removed entry is currently the active one
-		// The index now names the entry before it, which is not what was playing.
-		if (_entry.value == entry) next(usePlaybackOrder = true, useRepeatMode = false, saveHistory = false)
+		if (_entry.value == entry) next(usePlaybackOrder = true, useRepeatMode = false, afterRemoval = true)
 
 		// Update emitted entries
 		_entries.value = fetchedEntries.toList()
@@ -147,19 +146,24 @@ class QueueService internal constructor() : PlayerService(), Queue {
 
 	// Preloading
 
-	private fun getNextIndices(amount: Int, usePlaybackOrder: Boolean, useRepeatMode: Boolean): Collection<Int> {
+	private fun getNextIndices(
+		amount: Int,
+		usePlaybackOrder: Boolean,
+		useRepeatMode: Boolean,
+		currentIndex: Int = _entryIndex.value,
+	): Collection<Int> {
 		val provider = if (usePlaybackOrder) orderIndexProvider else defaultOrderIndexProvider
 		val repeatMode = if (useRepeatMode) state.repeatMode.value else RepeatMode.NONE
 
 		return when (repeatMode) {
-			RepeatMode.NONE -> provider.provideIndices(amount, estimatedSize, currentQueueIndicesPlayed, _entryIndex.value)
+			RepeatMode.NONE -> provider.provideIndices(amount, estimatedSize, currentQueueIndicesPlayed, currentIndex)
 
 			RepeatMode.REPEAT_ENTRY_ONCE -> buildList(amount) {
-				add(_entryIndex.value)
-				addAll(provider.provideIndices(amount - 1, estimatedSize, currentQueueIndicesPlayed, _entryIndex.value))
+				add(currentIndex)
+				addAll(provider.provideIndices(amount - 1, estimatedSize, currentQueueIndicesPlayed, currentIndex))
 			}.take(amount)
 
-			RepeatMode.REPEAT_ENTRY_INFINITE -> List(amount) { _entryIndex.value }
+			RepeatMode.REPEAT_ENTRY_INFINITE -> List(amount) { currentIndex }
 		}
 	}
 
@@ -170,12 +174,18 @@ class QueueService internal constructor() : PlayerService(), Queue {
 	}
 
 	override suspend fun next(usePlaybackOrder: Boolean, useRepeatMode: Boolean): QueueEntry? =
-		next(usePlaybackOrder, useRepeatMode, saveHistory = true)
+		next(usePlaybackOrder, useRepeatMode, afterRemoval = false)
 
-	private suspend fun next(usePlaybackOrder: Boolean, useRepeatMode: Boolean, saveHistory: Boolean): QueueEntry? {
-		val index = getNextIndices(1, usePlaybackOrder, useRepeatMode).firstOrNull() ?: return null
-
+	/**
+	 * @param afterRemoval the current entry was just removed, so the index names the one before it. That
+	 * one was not playing: it does not go into the history, and in any other order than the list's own
+	 * it can still be the next.
+	 */
+	private suspend fun next(usePlaybackOrder: Boolean, useRepeatMode: Boolean, afterRemoval: Boolean): QueueEntry? {
 		val provider = if (usePlaybackOrder) orderIndexProvider else defaultOrderIndexProvider
+		val currentIndex = if (afterRemoval && provider !== defaultOrderIndexProvider) Queue.INDEX_NONE else _entryIndex.value
+		val index = getNextIndices(1, usePlaybackOrder, useRepeatMode, currentIndex).firstOrNull() ?: return null
+
 		val repeatMode = if (useRepeatMode) state.repeatMode.value else RepeatMode.NONE
 
 		// Automatically set repeat mode back to none when using the ONCE option
@@ -185,7 +195,7 @@ class QueueService internal constructor() : PlayerService(), Queue {
 			provider.useNextIndex()
 		}
 
-		return setIndex(index, saveHistory)
+		return setIndex(index, saveHistory = !afterRemoval)
 	}
 
 	override suspend fun setIndex(index: Int, saveHistory: Boolean): QueueEntry? {

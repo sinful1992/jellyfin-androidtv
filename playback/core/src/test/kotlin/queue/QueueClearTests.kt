@@ -111,15 +111,17 @@ class QueueClearTests : FunSpec({
 		manager.state.setPlaybackOrder(PlaybackOrder.SHUFFLE)
 		delay(200)
 
-		repeat(30) {
-			val album = List(12) { QueueEntry() }
+		// Every number of songs heard, down to one or none left, often enough to meet every order
+		repeat(120) { round ->
+			val album = List(6) { QueueEntry() }
 			queue.open(album)
-			repeat(4) { queue.next(usePlaybackOrder = true, useRepeatMode = false) }
+			repeat(round % 6) { queue.next(usePlaybackOrder = true, useRepeatMode = false) }
 			val before = queue.playedBefore(album)
 			val playing = requireNotNull(queue.entry.value)
 			queue.removeEntry(playing)
 
-			val after = queue.playAll()
+			// With none left there is nothing to go on to
+			val after = if (round % 6 == 5) emptyList() else queue.playAll()
 			after.shouldBeUnique()
 			(before + after) shouldContainExactlyInAnyOrder album - playing
 		}
