@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-land-xhdpi")
 class ConnectionWarningTests {
 	private var connection by mutableStateOf(ConnectionState.CONNECTED)
+	private var missing by mutableStateOf<MissingConnection?>(null)
 	private var controller: ActivityController<ComponentActivity>? = null
 
 	@After
@@ -74,7 +75,7 @@ class ConnectionWarningTests {
 		val view = ComposeView(activity).also {
 			it.setContent {
 				JellyfinTheme {
-					Box(Modifier.fillMaxSize()) { ConnectionWarning(connection, Modifier.align(Alignment.Center)) }
+					Box(Modifier.fillMaxSize()) { ConnectionWarning(connection, missing, Modifier.align(Alignment.Center)) }
 				}
 			}
 			activity.setContentView(it)
@@ -84,11 +85,13 @@ class ConnectionWarningTests {
 			assertEquals(null, it.bounds())
 		}
 
-		for (state in listOf(ConnectionState.WAITING, ConnectionState.LOST)) {
+		val reasons = listOf(null) + MissingConnection.entries
+		for (state in listOf(ConnectionState.WAITING, ConnectionState.LOST)) for (reason in reasons) {
 			connection = state
+			missing = reason
 			val drawn = view.draw()
 			System.getenv("WARNING_SHOT")?.let { dir ->
-				File(dir, "$state.png").outputStream().use { drawn.compress(Bitmap.CompressFormat.PNG, 100, it) }
+				File(dir, "$state-$reason.png").outputStream().use { drawn.compress(Bitmap.CompressFormat.PNG, 100, it) }
 			}
 			assertTrue("$state: the picture is dimmed but visible", Color.blue(drawn.getPixel(0, 0)) in 80..180)
 			val (left, top, right, bottom) = requireNotNull(drawn.bounds())

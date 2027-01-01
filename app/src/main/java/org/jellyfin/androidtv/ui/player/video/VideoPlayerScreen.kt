@@ -1,16 +1,21 @@
 package org.jellyfin.androidtv.ui.player.video
 
+import android.net.ConnectivityManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.getSystemService
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.constant.ZoomMode
@@ -22,9 +27,14 @@ import org.jellyfin.androidtv.ui.player.video.toast.rememberPlaybackManagerMedia
 import org.jellyfin.playback.core.PlaybackManager
 import org.jellyfin.playback.core.model.ConnectionState
 import org.jellyfin.playback.core.model.PlayState
+import org.jellyfin.sdk.api.client.ApiClient
 import org.koin.compose.koinInject
+import kotlin.time.Duration.Companion.seconds
 
 private const val DefaultVideoAspectRatio = 16f / 9f
+
+/** What is missing changes during a drop: first the router is silent, later Android leaves the Wi-Fi. */
+private val DiagnosisInterval = 5.seconds
 
 @Composable
 fun VideoPlayerScreen() {
@@ -80,7 +90,25 @@ fun VideoPlayerScreen() {
 
 		ConnectionWarning(
 			connection = connection,
+			missing = rememberMissingConnection(connection),
 			modifier = Modifier.align(Alignment.Center),
 		)
 	}
+}
+
+/** Looked at again for as long as the player tries, and once more when it gives up. */
+@Composable
+private fun rememberMissingConnection(connection: ConnectionState): MissingConnection? {
+	if (connection == ConnectionState.CONNECTED) return null
+
+	val context = LocalContext.current
+	val api = koinInject<ApiClient>()
+	val diagnosis = remember { ConnectionDiagnosis(context.getSystemService<ConnectivityManager>(), { api.baseUrl }) }
+
+	return produceState<MissingConnection?>(null, connection) {
+		do {
+			value = diagnosis.check()
+			delay(DiagnosisInterval)
+		} while (connection == ConnectionState.WAITING)
+	}.value
 }

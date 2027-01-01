@@ -36,10 +36,13 @@ import org.jellyfin.playback.core.model.ConnectionState
  * Says in the middle of the picture why it stands still, readable from the sofa. The picture is dimmed
  * behind it and the card has a coloured edge, so it stands out on a dark and on a bright film.
  * Takes no focus.
+ *
+ * @param missing what is known to be missing, if anything
  */
 @Composable
 fun ConnectionWarning(
 	connection: ConnectionState,
+	missing: MissingConnection?,
 	modifier: Modifier = Modifier,
 ) {
 	if (connection == ConnectionState.CONNECTED) return
@@ -81,6 +84,7 @@ fun ConnectionWarning(
 				modifier = Modifier.weight(1f, fill = false),
 			) {
 				Line(stringResource(R.string.connection_lost_title), Color.White, 34.sp, FontWeight.Bold)
+				if (missing != null) Line(stringResource(missing.explanation), Color.White, 22.sp, FontWeight.SemiBold)
 				if (isWaiting) {
 					Line(stringResource(R.string.connection_lost_waiting), Tokens.Color.colorBluegrey100, 20.sp)
 					Row(
