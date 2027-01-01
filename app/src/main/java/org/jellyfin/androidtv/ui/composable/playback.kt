@@ -51,9 +51,9 @@ fun rememberPlayerPositionInfo(
 
 			when (playState) {
 				PlayState.PLAYING -> delay(precisionMs - (positionInfo.value.active.inWholeMilliseconds % precisionMs))
-				// The position is not reactive and a seek leaves the player paused, so it has to be
-				// looked at. An unchanged one redraws nothing.
-				PlayState.PAUSED -> delay(precision.coerceIn(1.milliseconds, PausedPositionInterval))
+				// The position is not reactive and a seek leaves the player paused or without
+				// a connection, so it has to be looked at. An unchanged one redraws nothing.
+				PlayState.PAUSED, PlayState.ERROR -> delay(precision.coerceIn(1.milliseconds, PausedPositionInterval))
 				else -> break
 			}
 		}
@@ -140,7 +140,7 @@ fun rememberSteppedPlayerProgress(
 
 			when (playState) {
 				PlayState.PLAYING -> delay((positionInfo.duration / ProgressSteps).coerceIn(MinProgressStep, MaxProgressStep))
-				PlayState.PAUSED -> delay(PausedPositionInterval)
+				PlayState.PAUSED, PlayState.ERROR -> delay(PausedPositionInterval)
 				else -> break
 			}
 		}

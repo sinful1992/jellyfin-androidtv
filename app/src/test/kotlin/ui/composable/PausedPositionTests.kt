@@ -97,6 +97,16 @@ class PausedPositionTests {
 	}
 
 	@Test
+	fun `a skip while there is no connection moves the time and the bar`() {
+		playState.value = PlayState.ERROR
+		show()
+		position = 45.minutes
+		until { shown.last() == 45.minutes && bar.last() == 0.5f }
+		assertEquals(45.minutes, shown.last())
+		assertEquals(0.5f, bar.last())
+	}
+
+	@Test
 	fun `an unchanged position redraws nothing`() {
 		show()
 		val drawn = shown.size
