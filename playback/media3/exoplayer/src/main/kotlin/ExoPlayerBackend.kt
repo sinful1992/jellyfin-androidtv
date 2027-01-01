@@ -422,7 +422,10 @@ class ExoPlayerBackend(
 			Timber.w(error, "Playback failed (${error.errorCodeName})")
 			if (!connectionRetry.hasFailed) listener?.onPlayStateChange(PlayState.ERROR)
 
-			if (error.isNetworkFault() && exoPlayer.playWhenReady) connectionRetry.failed() else connectionRetry.reset()
+			// media3 raises a timeout of its own on a player that buffers for too long. During the wait that
+			// is still the missing network, and must not take the warning away.
+			val isStillWaiting = connectionRetry.state != ConnectionState.CONNECTED && error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT
+			if ((error.isNetworkFault() || isStillWaiting) && exoPlayer.playWhenReady) connectionRetry.failed() else connectionRetry.reset()
 
 			// A container the extractor will not read is a property of the file, so retrying it as
 			// is cannot help, while the server's own conversion reads it fine. Measured: a film whose
@@ -851,7 +854,8 @@ class ExoPlayerBackend(
 
 	override fun play() {
 		// Pressed while there is no connection: try now, and for the whole time again.
-		if (exoPlayer.playbackState == Player.STATE_IDLE && currentStream != null && exoPlayer.playerError?.isNetworkFault() == true) {
+		val isWithoutNetwork = connectionRetry.hasFailed || exoPlayer.playerError?.isNetworkFault() == true
+		if (exoPlayer.playbackState == Player.STATE_IDLE && currentStream != null && isWithoutNetwork) {
 			listener?.onPlayStateChange(PlayState.ERROR)
 			connectionRetry.restart()
 		}

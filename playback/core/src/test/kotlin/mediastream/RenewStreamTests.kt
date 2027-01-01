@@ -35,6 +35,7 @@ private class Converted {
 	@Volatile var refuse = false
 	val calls = java.util.Collections.synchronizedList(mutableListOf<String>())
 	@Volatile var releaseFails = false
+	@Volatile var released: CompletableDeferred<Unit>? = null
 	private var listener: PlayerBackendEventListener? = null
 	val backend = mockk<PlayerBackend>(relaxed = true) {
 		every { setListener(any()) } answers { listener = firstArg() }
@@ -43,6 +44,7 @@ private class Converted {
 	private val resolver = object : MediaStreamResolver {
 		override suspend fun release(stream: PlayableMediaStream) {
 			calls += "release ${stream.identifier}"
+			released?.await()
 			if (releaseFails) error("no network")
 		}
 
@@ -135,6 +137,19 @@ class RenewStreamTests : FunSpec({
 			film.waitFor { film.entry.mediaStream?.identifier == "session-2" }
 			film.calls.toList() shouldBe listOf("ask 1", "release session-1", "ask 2")
 		}
+	}
+
+	test("a film left while its failed session ends is not asked for, nor is the next one again") {
+		val film = Converted().play()
+		film.released = CompletableDeferred()
+		film.pressPlay()
+		film.waitFor { film.calls.size == 2 }
+		// What the queue holds now is no longer the stream that failed
+		film.entry.mediaStream = PlayableMediaStream("next", MediaConversionMethod.Transcode, MediaStreamContainer("ts"), emptyList(), film.entry, "http://server/next")
+		film.released?.complete(Unit)
+		delay(200)
+		film.requests.get() shouldBe 1
+		film.entry.mediaStream?.identifier shouldBe "next"
 	}
 
 	test("a stream that is no longer the current one is not renewed") {

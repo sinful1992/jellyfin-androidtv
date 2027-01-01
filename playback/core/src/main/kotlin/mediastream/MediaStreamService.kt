@@ -156,6 +156,9 @@ class MediaStreamService internal constructor(
 			// First, so that the server never converts the same film twice at once.
 			for (resolver in mediaStreamResolvers) runCatching { withContext(Dispatchers.IO) { resolver.release(mediaStream) } }
 				.onFailure { Timber.w(it, "Unable to release the failed stream") }
+
+			// Without a network that took a while, and another film may be playing by now.
+			if (manager.queue.entry.value?.mediaStream !== mediaStream) return
 			reloadCurrentStream()
 		} finally {
 			renewing = null

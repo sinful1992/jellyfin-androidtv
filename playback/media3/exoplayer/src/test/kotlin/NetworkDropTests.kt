@@ -2,7 +2,9 @@ package org.jellyfin.playback.media3.exoplayer
 
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.test.core.app.ApplicationProvider
+import okhttp3.OkHttpClient
 import org.jellyfin.playback.core.backend.PlayerBackendEventListener
 import org.jellyfin.playback.core.mediastream.MediaConversionMethod
 import org.jellyfin.playback.core.mediastream.MediaStreamContainer
@@ -52,6 +54,10 @@ class NetworkDropTests {
 			ApplicationProvider.getApplicationContext(),
 			ExoPlayerOptions(baseDataSourceFactory = DefaultHttpDataSource.Factory()),
 		)
+		listen()
+	}
+
+	private fun listen() {
 		backend.setListener(object : PlayerBackendEventListener() {
 			override fun onConnectionChange(state: ConnectionState) {
 				connections += state
@@ -71,6 +77,66 @@ class NetworkDropTests {
 	fun tearDown() {
 		backend.stop()
 		server?.close()
+	}
+
+	/**
+	 * What the SK4 had on 1 January: still connected, and nothing comes any more. Every request gets the
+	 * first [bytes] of its answer and then silence. Asked with OkHttp, as the app does.
+	 */
+	private fun silentNetwork(bytes: Int) {
+		val client = OkHttpClient.Builder().readTimeout(300, TimeUnit.MILLISECONDS).build()
+		tearDown()
+		backend = ExoPlayerBackend(
+			ApplicationProvider.getApplicationContext(),
+			ExoPlayerOptions(baseDataSourceFactory = OkHttpDataSource.Factory(client)),
+		)
+		listen()
+		val socket = ServerSocket(port, 50, InetAddress.getLoopbackAddress()).also { server = it }
+		thread(isDaemon = true) {
+			val open = mutableListOf<java.net.Socket>()
+			while (!socket.isClosed) runCatching {
+				val request = socket.accept().also { open += it }
+				val reader = request.getInputStream().bufferedReader()
+				while (reader.readLine().orEmpty().isNotEmpty()) Unit
+				if (bytes > 0) request.getOutputStream().apply {
+					write("HTTP/1.1 200 OK\r\nContent-Length: ${wavBytes.size}\r\n\r\n".toByteArray())
+					write(wavBytes, 0, bytes)
+					flush()
+				}
+			}
+			open.forEach { it.close() }
+		}
+	}
+
+	private fun goesOnAfterSilence(bytes: Int) {
+		silentNetwork(bytes)
+		backend.playItem(stream().queueEntry)
+		until("the failure") { PlayState.ERROR in playStates }
+		pass(20_000)
+		assertEquals(ConnectionState.WAITING, connections.last())
+		assertEquals(1, playStates.count { it == PlayState.ERROR })
+		server?.close()
+		networkIsBack()
+		until("going on") { connections.last() == ConnectionState.CONNECTED && isLoaded }
+	}
+
+	@Test
+	fun silenceBeforeTheAnswerIsANetworkFault() = goesOnAfterSilence(0)
+
+	@Test
+	fun silenceInTheMiddleOfTheFilmIsANetworkFault() = goesOnAfterSilence(8_000)
+
+	@Test
+	fun aPlayerThatCallsItselfStuckKeepsTheWarning() {
+		dropped()
+		// One jump of ten minutes is a player that buffered all that time
+		ShadowLooper.idleMainLooper(ConnectionRetry.LIMIT.inWholeMilliseconds + 10_000, TimeUnit.MILLISECONDS)
+		pass(3_000)
+		assertEquals(listOf(ConnectionState.WAITING, ConnectionState.LOST), connections)
+
+		networkIsBack()
+		backend.play()
+		until("loading again") { isLoaded }
 	}
 
 	private fun networkIsBack(status: String = "200 OK") {
@@ -195,7 +261,7 @@ class NetworkDropTests {
 	@Test
 	fun itGivesUpAfterTheLimitAndPlayStartsOver() {
 		dropped()
-		// In steps: one jump of ten minutes looks like a stuck player to media3
+		// In steps, as one jump is a stuck player to media3: see the test for that
 		repeat(ConnectionRetry.LIMIT.inWholeSeconds.toInt() + 10) {
 			ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
 			Thread.sleep(3)

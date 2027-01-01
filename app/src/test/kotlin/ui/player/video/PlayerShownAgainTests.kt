@@ -3,6 +3,7 @@ package org.jellyfin.androidtv.ui.player.video
 import android.app.Application
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
+import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
@@ -187,6 +188,24 @@ class PlayerShownAgainTests {
 
 		verify(exactly = 0) { navigation.goBack() }
 		verify(atLeast = 2) { state.unpause() }
+	}
+
+	@Test
+	fun `a film waiting for the network is paused by standby and does not start by itself after`() {
+		open(Destinations.videoPlayerNew(0))
+		play()
+		playState.value = PlayState.ERROR
+		settle()
+		clearMocks(state, answers = false)
+
+		activity.pause()
+		settle()
+		verify(exactly = 1) { state.pause() }
+
+		activity.resume()
+		settle()
+		verify(exactly = 0) { state.unpause() }
+		verify(exactly = 0) { state.play() }
 	}
 
 	@Test

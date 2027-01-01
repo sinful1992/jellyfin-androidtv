@@ -39,7 +39,7 @@ fun ConnectionWarning(
 		horizontalAlignment = Alignment.CenterHorizontally,
 		verticalArrangement = Arrangement.spacedBy(12.dp),
 		modifier = modifier
-			.widthIn(max = 560.dp)
+			.widthIn(max = 640.dp)
 			.background(Color.Black.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
 			.padding(horizontal = 40.dp, vertical = 28.dp),
 	) {
