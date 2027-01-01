@@ -91,6 +91,10 @@ class NetworkDropTests {
 			ExoPlayerOptions(baseDataSourceFactory = OkHttpDataSource.Factory(client)),
 		)
 		listen()
+		silentServer(bytes)
+	}
+
+	private fun silentServer(bytes: Int) {
 		val socket = ServerSocket(port, 50, InetAddress.getLoopbackAddress()).also { server = it }
 		thread(isDaemon = true) {
 			val open = mutableListOf<java.net.Socket>()
@@ -275,6 +279,26 @@ class NetworkDropTests {
 
 		backend.play()
 		assertEquals(ConnectionState.WAITING, connections.last())
+		until("loading again") { isLoaded }
+	}
+
+	@Test
+	fun okWorksWhenTheLimitPassesDuringATry() {
+		dropped()
+		// From here a try is not refused but hangs, longer than the limit has left
+		silentServer(0)
+		var seconds = 0
+		while (connections.last() != ConnectionState.LOST && seconds++ < 700) {
+			ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+			Thread.sleep(3)
+		}
+		assertEquals(ConnectionState.LOST, connections.last())
+		assertEquals("a try is still running", Player.STATE_BUFFERING, backend.exoPlayer.playbackState)
+
+		backend.play()
+		assertEquals(ConnectionState.WAITING, connections.last())
+		server?.close()
+		networkIsBack()
 		until("loading again") { isLoaded }
 	}
 

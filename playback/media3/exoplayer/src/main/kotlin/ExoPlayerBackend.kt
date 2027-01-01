@@ -854,8 +854,9 @@ class ExoPlayerBackend(
 
 	override fun play() {
 		// Pressed while there is no connection: try now, and for the whole time again.
-		val isWithoutNetwork = connectionRetry.hasFailed || exoPlayer.playerError?.isNetworkFault() == true
-		if (exoPlayer.playbackState == Player.STATE_IDLE && currentStream != null && isWithoutNetwork) {
+		// Also during a try: one can hang for longer than the wait had left.
+		val isStoppedByNetwork = exoPlayer.playbackState == Player.STATE_IDLE && exoPlayer.playerError?.isNetworkFault() == true
+		if (currentStream != null && (connectionRetry.hasFailed || isStoppedByNetwork)) {
 			listener?.onPlayStateChange(PlayState.ERROR)
 			connectionRetry.restart()
 		}
