@@ -145,7 +145,7 @@ class MediaStreamService internal constructor(
 
 	/**
 	 * Ask the server for a new session in place of a failed one, once however often play is pressed
-	 * meanwhile. Only ever on a press of play, so a stream that keeps failing is not asked for in a loop.
+	 * meanwhile. Asked for by a press of play, and every few seconds for a limited time after a network fault.
 	 */
 	private suspend fun renewStream(mediaStream: PlayableMediaStream) {
 		if (renewing === mediaStream || manager.queue.entry.value?.mediaStream !== mediaStream) return
@@ -153,6 +153,9 @@ class MediaStreamService internal constructor(
 		Timber.i("Play requested on a failed converted stream, asking the server for a new one")
 		renewing = mediaStream
 		try {
+			// First, so that the server never converts the same film twice at once.
+			for (resolver in mediaStreamResolvers) runCatching { withContext(Dispatchers.IO) { resolver.release(mediaStream) } }
+				.onFailure { Timber.w(it, "Unable to release the failed stream") }
 			reloadCurrentStream()
 		} finally {
 			renewing = null

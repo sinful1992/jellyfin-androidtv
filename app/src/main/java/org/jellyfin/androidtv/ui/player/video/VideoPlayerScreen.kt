@@ -20,6 +20,7 @@ import org.jellyfin.androidtv.ui.player.base.PlayerSurface
 import org.jellyfin.androidtv.ui.player.base.toast.MediaToastRegistry
 import org.jellyfin.androidtv.ui.player.video.toast.rememberPlaybackManagerMediaToastEmitter
 import org.jellyfin.playback.core.PlaybackManager
+import org.jellyfin.playback.core.model.ConnectionState
 import org.jellyfin.playback.core.model.PlayState
 import org.koin.compose.koinInject
 
@@ -33,8 +34,9 @@ fun VideoPlayerScreen() {
 	val playing by remember {
 		playbackManager.state.playState.map { it == PlayState.PLAYING }
 	}.collectAsState(false)
+	val connection by playbackManager.state.connection.collectAsState()
 	ScreensaverLock(
-		enabled = playing,
+		enabled = playing || connection == ConnectionState.WAITING,
 	)
 
 	val videoSize by playbackManager.state.videoSize.collectAsState()
@@ -74,6 +76,11 @@ fun VideoPlayerScreen() {
 					aspectRatio,
 					videoSize.height < videoSize.width,
 				)
+		)
+
+		ConnectionWarning(
+			connection = connection,
+			modifier = Modifier.align(Alignment.Center),
 		)
 	}
 }

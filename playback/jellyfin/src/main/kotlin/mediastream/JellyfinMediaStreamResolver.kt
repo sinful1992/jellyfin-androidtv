@@ -14,6 +14,7 @@ import org.jellyfin.playback.jellyfin.queue.baseItem
 import org.jellyfin.playback.jellyfin.queue.mediaSourceId
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.audioApi
+import org.jellyfin.sdk.api.client.extensions.hlsSegmentApi
 import org.jellyfin.sdk.api.client.extensions.mediaInfoApi
 import org.jellyfin.sdk.api.client.extensions.videosApi
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -96,6 +97,11 @@ class JellyfinMediaStreamResolver(
 			// No compatible stream found
 			else -> null
 		}
+	}
+
+	override suspend fun release(stream: PlayableMediaStream) {
+		if (stream.conversionMethod == MediaConversionMethod.None) return
+		api.hlsSegmentApi.stopEncodingProcess(deviceId = api.deviceInfo.id, playSessionId = stream.identifier)
 	}
 
 	/**

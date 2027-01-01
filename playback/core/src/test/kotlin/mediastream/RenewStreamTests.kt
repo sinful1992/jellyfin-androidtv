@@ -33,14 +33,22 @@ private class Converted {
 	val requests = AtomicInteger()
 	@Volatile var answer: CompletableDeferred<Unit>? = null
 	@Volatile var refuse = false
+	val calls = java.util.Collections.synchronizedList(mutableListOf<String>())
+	@Volatile var releaseFails = false
 	private var listener: PlayerBackendEventListener? = null
 	val backend = mockk<PlayerBackend>(relaxed = true) {
 		every { setListener(any()) } answers { listener = firstArg() }
 		every { getPositionInfo() } returns PositionInfo(42.minutes, 42.minutes, 90.minutes)
 	}
 	private val resolver = object : MediaStreamResolver {
+		override suspend fun release(stream: PlayableMediaStream) {
+			calls += "release ${stream.identifier}"
+			if (releaseFails) error("no network")
+		}
+
 		override suspend fun getStream(queueEntry: QueueEntry): PlayableMediaStream? {
 			val number = requests.incrementAndGet()
+			calls += "ask $number"
 			answer?.await()
 			if (refuse) return null
 			return PlayableMediaStream("session-$number", MediaConversionMethod.Transcode, MediaStreamContainer("ts"), emptyList(), queueEntry, "http://server/$number")
@@ -98,7 +106,7 @@ class RenewStreamTests : FunSpec({
 		film.waitFor { film.entry.mediaStream?.identifier == "session-2" }
 	}
 
-	test("one that keeps failing is asked for once per press, never by itself") {
+	test("one that keeps failing is asked for once each time the backend says so") {
 		val film = Converted().play()
 		for (press in 1..3) {
 			film.pressPlay()
@@ -117,6 +125,16 @@ class RenewStreamTests : FunSpec({
 		film.refuse = false
 		film.pressPlay()
 		film.waitFor { film.entry.mediaStream?.identifier == "session-3" }
+	}
+
+	test("the failed session ends before a new one is asked for, also when ending it fails") {
+		for (fails in listOf(false, true)) {
+			val film = Converted().play()
+			film.releaseFails = fails
+			film.pressPlay()
+			film.waitFor { film.entry.mediaStream?.identifier == "session-2" }
+			film.calls.toList() shouldBe listOf("ask 1", "release session-1", "ask 2")
+		}
 	}
 
 	test("a stream that is no longer the current one is not renewed") {

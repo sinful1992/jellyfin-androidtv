@@ -28,9 +28,12 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.util.EventLogger
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.TsExtractor
@@ -60,6 +63,7 @@ import org.jellyfin.playback.core.mediastream.selectedAudioStreamIndex
 import org.jellyfin.playback.core.mediastream.selectedSubtitleStreamIndex
 import org.jellyfin.playback.core.mediastream.shownSubtitleStreamIndex
 import org.jellyfin.playback.core.mediastream.subtitleStreamIndexPicked
+import org.jellyfin.playback.core.model.ConnectionState
 import org.jellyfin.playback.core.model.PlayState
 import org.jellyfin.playback.core.model.PositionInfo
 import org.jellyfin.playback.core.model.SubtitleAppearance
@@ -73,6 +77,7 @@ import org.jellyfin.playback.media3.exoplayer.mapping.getFfmpegSubtitleMimeType
 import org.jellyfin.playback.media3.exoplayer.support.getPlaySupportReport
 import org.jellyfin.playback.media3.exoplayer.support.toFormats
 import timber.log.Timber
+import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -118,6 +123,22 @@ class ExoPlayerBackend(
 	private val stallTimeout = 15.seconds
 
 	private val stallHandler by lazy { Handler(exoPlayer.applicationLooper) }
+
+	private val connectionRetry = ConnectionRetry(
+		handler = { stallHandler },
+		retry = { playAgain() },
+		onChange = { listener?.onConnectionChange(it) },
+	)
+
+	/** How far the stream was loaded when a request for it last failed for want of a network. */
+	private var loadFailedAt: Long? = null
+
+	/** Playback standing still is the network's doing only when nothing was loaded since a request failed. */
+	private fun checkConnection() {
+		val failedAt = loadFailedAt ?: return
+		val isStalled = exoPlayer.playbackState == Player.STATE_BUFFERING && exoPlayer.playWhenReady && hasPlayedCurrentStream
+		if (isStalled && exoPlayer.bufferedPosition <= failedAt) connectionRetry.stalled()
+	}
 
 	/**
 	 * Whether the stream being played has produced a picture yet.
@@ -201,6 +222,9 @@ class ExoPlayerBackend(
 	}
 
 	private val reportStalled = Runnable {
+		// The viewer is told why it stands still, and it goes on by itself.
+		if (connectionRetry.state != ConnectionState.CONNECTED) return@Runnable
+
 		Timber.w("Still buffering after $stallTimeout with playback requested, reporting it as paused")
 		listener?.onPlayStateChange(PlayState.PAUSED)
 	}
@@ -305,6 +329,7 @@ class ExoPlayerBackend(
 			.build()
 			.also { player ->
 				player.addListener(PlayerListener())
+				player.addAnalyticsListener(LoadErrorListener())
 
 				if (exoPlayerOptions.enableDebugLogging) {
 					player.addAnalyticsListener(EventLogger())
@@ -316,6 +341,22 @@ class ExoPlayerBackend(
 			}
 	}
 
+	private inner class LoadErrorListener : AnalyticsListener {
+		override fun onLoadError(
+			eventTime: AnalyticsListener.EventTime,
+			loadEventInfo: LoadEventInfo,
+			mediaLoadData: MediaLoadData,
+			error: IOException,
+			wasCanceled: Boolean,
+		) {
+			// The next item is loaded ahead, and its trouble is not that of the one playing.
+			if (eventTime.windowIndex != exoPlayer.currentMediaItemIndex || !error.isNetworkFault()) return
+
+			loadFailedAt = exoPlayer.bufferedPosition
+			checkConnection()
+		}
+	}
+
 	inner class PlayerListener : Player.Listener {
 		override fun onIsPlayingChanged(isPlaying: Boolean) {
 			// Every path below decides afresh whether playback is stalled, so drop the pending verdict
@@ -325,6 +366,8 @@ class ExoPlayerBackend(
 				hasPlayedCurrentStream = true
 				// Playing again, so the player's own position is the truthful one once more.
 				stoppedPosition = null
+				connectionRetry.reset()
+				loadFailedAt = null
 
 				// A stream being played again is not one the player has left, and repeating an
 				// entry does exactly that: the end is read as it ends, and playback then carries on
@@ -332,6 +375,14 @@ class ExoPlayerBackend(
 				// however long ago rather than where the viewer is now.
 				if (endedStream?.first == currentStream?.identifier) endedStream = null
 			}
+
+			// Each attempt buffers and fails again. Told as it happens, the controls would flicker and the
+			// server be sent a start and a stop every time, so it stays the failure it is until it plays.
+			if (connectionRetry.hasFailed) {
+				if (exoPlayer.playbackState != Player.STATE_ENDED) return
+				connectionRetry.reset()
+			}
+			checkConnection()
 
 			val state = when {
 				isPlaying -> PlayState.PLAYING
@@ -369,7 +420,9 @@ class ExoPlayerBackend(
 			}
 
 			Timber.w(error, "Playback failed (${error.errorCodeName})")
-			listener?.onPlayStateChange(PlayState.ERROR)
+			if (!connectionRetry.hasFailed) listener?.onPlayStateChange(PlayState.ERROR)
+
+			if (error.isNetworkFault() && exoPlayer.playWhenReady) connectionRetry.failed() else connectionRetry.reset()
 
 			// A container the extractor will not read is a property of the file, so retrying it as
 			// is cannot help, while the server's own conversion reads it fine. Measured: a film whose
@@ -410,6 +463,12 @@ class ExoPlayerBackend(
 				endedStream = stream.identifier to exoPlayer.currentPosition.milliseconds
 
 				listener?.onMediaStreamEnd(stream)
+			} else if (playWhenReady) {
+				checkConnection()
+			} else if (connectionRetry.state != ConnectionState.CONNECTED) {
+				// Paused, left, or another app took the sound: it must not start again by itself.
+				connectionRetry.reset()
+				listener?.onPlayStateChange(PlayState.PAUSED)
 			}
 		}
 
@@ -430,6 +489,7 @@ class ExoPlayerBackend(
 		override fun onTimelineChanged(timeline: Timeline, reason: Int) = refreshDuration()
 
 		override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+			if (reason == Player.DISCONTINUITY_REASON_SEEK) loadFailedAt = null
 			timedEventState.onSeek(oldPosition.positionMs.milliseconds, newPosition.positionMs.milliseconds, lastKnownDuration ?: Duration.ZERO)
 		}
 	}
@@ -518,6 +578,10 @@ class ExoPlayerBackend(
 				endedStream = previous.identifier to exoPlayer.currentPosition.milliseconds
 			}
 		}
+
+		// A new stream for the same entry is what a converted one waits for; another entry ends the wait.
+		if (currentStream?.queueEntry !== item) connectionRetry.reset()
+		loadFailedAt = null
 
 		currentStream = stream
 		hasPlayedCurrentStream = false
@@ -786,6 +850,16 @@ class ExoPlayerBackend(
 	}
 
 	override fun play() {
+		// Pressed while there is no connection: try now, and for the whole time again.
+		if (exoPlayer.playbackState == Player.STATE_IDLE && currentStream != null && exoPlayer.playerError?.isNetworkFault() == true) {
+			listener?.onPlayStateChange(PlayState.ERROR)
+			connectionRetry.restart()
+		}
+
+		playAgain()
+	}
+
+	private fun playAgain() {
 		// If the item has ended, revert first so the item will start over again
 		if (exoPlayer.playbackState == Player.STATE_ENDED) exoPlayer.seekTo(0)
 
@@ -815,6 +889,11 @@ class ExoPlayerBackend(
 
 	override fun stop() {
 		stallHandler.removeCallbacks(reportStalled)
+		connectionRetry.reset()
+		loadFailedAt = null
+
+		// The player says nothing when it was idle already, after a failure.
+		val wasIdle = currentStream != null && exoPlayer.playbackState == Player.STATE_IDLE
 
 		// Read before stopping, so a stop cannot be what loses it. Everything that asks where the
 		// viewer got to asks after the player has stopped: the media session, and the report that
@@ -844,6 +923,7 @@ class ExoPlayerBackend(
 		exoPlayer.clearMediaItems()
 		currentStream = null
 		hasPlayedCurrentStream = false
+		if (wasIdle) listener?.onPlayStateChange(PlayState.STOPPED)
 	}
 
 	override fun seekTo(position: Duration) {

@@ -20,4 +20,7 @@ interface MediaStreamResolver {
 	 * @return the tracks with the indices [getStream] will use, or null when not known
 	 */
 	fun getKnownTracks(queueEntry: QueueEntry): Collection<MediaStreamTrack>? = null
+
+	/** Tell the server that [stream], which failed, is not wanted any more before a new one is asked for. */
+	suspend fun release(stream: PlayableMediaStream) = Unit
 }

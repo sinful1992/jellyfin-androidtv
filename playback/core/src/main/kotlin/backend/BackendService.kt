@@ -2,6 +2,7 @@ package org.jellyfin.playback.core.backend
 
 import androidx.core.view.doOnDetach
 import org.jellyfin.playback.core.mediastream.PlayableMediaStream
+import org.jellyfin.playback.core.model.ConnectionState
 import org.jellyfin.playback.core.model.PlayState
 import org.jellyfin.playback.core.ui.PlayerSubtitleView
 import org.jellyfin.playback.core.ui.PlayerSurfaceView
@@ -95,6 +96,10 @@ class BackendService(initialBackend: PlayerBackend) {
 
 		override fun onPlayStateChange(state: PlayState) {
 			callListeners { onPlayStateChange(state) }
+		}
+
+		override fun onConnectionChange(state: ConnectionState) {
+			callListeners { onConnectionChange(state) }
 		}
 
 		override fun onVideoSizeChange(width: Int, height: Int) {
