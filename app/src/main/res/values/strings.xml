@@ -77,6 +77,7 @@
     <string name="msg_cannot_play_time">Cannot play this item at this time</string>
     <string name="connection_lost_title">No connection</string>
     <string name="connection_lost_waiting">Playback goes on by itself when the connection is back.</string>
+    <string name="connection_lost_trying">Trying again…</string>
     <string name="connection_lost_gave_up">Press OK to try again.</string>
     <string name="msg_cannot_play">This item cannot be played</string>
     <string name="msg_skipped_unplayable_item">Skipped %1$s, it cannot be played</string>
