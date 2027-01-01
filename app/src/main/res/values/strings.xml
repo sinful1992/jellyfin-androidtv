@@ -79,7 +79,7 @@
     <string name="connection_lost_waiting">Playback goes on by itself when the connection is back.</string>
     <string name="connection_lost_trying">Trying again…</string>
     <string name="connection_missing_network">This device is not connected to the network.</string>
-    <string name="connection_missing_router">The router does not answer.</string>
+    <string name="connection_missing_router">The router can\'t be reached.</string>
     <string name="connection_missing_server">The Jellyfin server does not answer.</string>
     <string name="connection_lost_gave_up">Press OK to try again.</string>
     <string name="msg_cannot_play">This item cannot be played</string>

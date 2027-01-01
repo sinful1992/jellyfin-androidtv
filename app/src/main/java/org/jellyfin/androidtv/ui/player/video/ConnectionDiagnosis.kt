@@ -2,11 +2,14 @@ package org.jellyfin.androidtv.ui.player.video
 
 import android.net.ConnectivityManager
 import androidx.annotation.StringRes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runInterruptible
 import org.jellyfin.androidtv.R
+import timber.log.Timber
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetAddress
@@ -30,24 +33,35 @@ class ConnectionDiagnosis(
 	private val routerAnswers: (router: InetAddress) -> Boolean = ::isAlive,
 ) {
 	/** What is missing, or null when nothing is or it cannot be told. Takes a few seconds at most. */
-	suspend fun check(): MissingConnection? = coroutineScope {
+	suspend fun check(): MissingConnection? = try {
+		findMissing()
+	} catch (error: CancellationException) {
+		throw error
+	} catch (@Suppress("TooGenericExceptionCaught") error: Exception) {
+		// Only an explanation, which must never be what ends the film
+		Timber.w(error, "Unable to tell why there is no connection")
+		null
+	}
+
+	private suspend fun findMissing(): MissingConnection? = coroutineScope {
 		val connectivityManager = connectivityManager ?: return@coroutineScope null
 		val network = connectivityManager.activeNetwork ?: return@coroutineScope MissingConnection.NETWORK
 		val url = serverUrl() ?: return@coroutineScope null
-		// None on a VPN, where the router cannot be asked
-		val router = connectivityManager.getLinkProperties(network)?.routes.orEmpty()
-			.firstOrNull { it.isDefaultRoute && it.gateway?.isAnyLocalAddress == false }
-			?.gateway
+		// None on a VPN, where the router cannot be asked. With IPv6 there are several, and some cannot be reached.
+		val routers = connectivityManager.getLinkProperties(network)?.routes.orEmpty()
+			.filter { it.isDefaultRoute }
+			.mapNotNull { it.gateway }
+			.filterNot { it.isAnyLocalAddress }
 
 		val server = async { runInterruptible(Dispatchers.IO) { serverAnswers(url) } }
-		val isRouterAlive = async { router?.let { runInterruptible(Dispatchers.IO) { routerAnswers(it) } } }
+		val routerChecks = routers.map { async { runInterruptible(Dispatchers.IO) { routerAnswers(it) } } }
 
 		// The server first: when it answers, a router that ignores these questions is not to blame.
 		when {
 			server.await() -> null
-			isRouterAlive.await() == true -> MissingConnection.SERVER
-			isRouterAlive.await() == false -> MissingConnection.ROUTER
-			else -> null
+			routers.isEmpty() -> null
+			routerChecks.awaitAll().any { it } -> MissingConnection.SERVER
+			else -> MissingConnection.ROUTER
 		}
 	}
 }

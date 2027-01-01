@@ -61,6 +61,27 @@ class ConnectionDiagnosisTests {
 	fun `a server that answers clears a router that does not`() = assertNull(check(server = true))
 
 	@Test
+	fun `a router counts when one of its addresses answers`() {
+		// An fe80 address cannot be reached without the interface it is on
+		for (gateways in listOf(arrayOf("fe80::1", "192.168.1.1"), arrayOf("192.168.1.1", "fe80::1"))) {
+			val answers = { router: InetAddress -> router.hostAddress == "192.168.1.1" }
+			val diagnosis = ConnectionDiagnosis(network(*gateways), { "http://server" }, { false }, answers)
+			assertEquals(MissingConnection.SERVER, runBlocking { diagnosis.check() })
+		}
+		assertEquals(MissingConnection.ROUTER, check(manager = network("fe80::1", "192.168.1.1")))
+	}
+
+	@Test
+	fun `a question that goes wrong gives no reason and no crash`() {
+		val wrong: () -> Boolean = { throw IllegalArgumentException("odd address") }
+		for (diagnosis in listOf(
+			ConnectionDiagnosis(network("192.168.1.1"), { "http://server" }, { wrong() }, { true }),
+			ConnectionDiagnosis(network("192.168.1.1"), { "http://server" }, { false }, { wrong() }),
+			ConnectionDiagnosis(mockk { every { activeNetwork } throws SecurityException() }, { "http://server" }, { false }, { true }),
+		)) assertNull(runBlocking { diagnosis.check() })
+	}
+
+	@Test
 	fun `what cannot be told is not blamed on anything`() {
 		assertNull("no connectivity service", check(manager = null))
 		assertNull("signed out", check(url = null))
@@ -105,7 +126,7 @@ class ConnectionDiagnosisTests {
 	}
 
 	@Test
-	fun `both are asked at once, and leaving ends the questions`() = runBlocking {
+	fun `both are asked at once, and leaving interrupts the wait`() = runBlocking {
 		val slow: () -> Boolean = { Thread.sleep(1_000); false }
 		val diagnosis = ConnectionDiagnosis(network("192.168.1.1"), { "http://server" }, { slow() }, { slow() })
 		withTimeout(1_800.milliseconds) { assertEquals(MissingConnection.ROUTER, diagnosis.check()) }
