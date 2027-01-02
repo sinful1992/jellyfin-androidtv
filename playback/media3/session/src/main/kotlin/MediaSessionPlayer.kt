@@ -19,6 +19,7 @@ import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.jellyfin.playback.core.PlaybackManager
+import org.jellyfin.playback.core.model.ConnectionState
 import org.jellyfin.playback.core.model.PlayState
 import org.jellyfin.playback.core.model.PlaybackOrder
 import org.jellyfin.playback.core.model.RepeatMode
@@ -39,6 +40,7 @@ internal class MediaSessionPlayer(
 		// Invalidate mediasession state when certain player state changes
 		manager.queue.entry.invalidateStateOnEach(scope)
 		state.playState.invalidateStateOnEach(scope)
+		state.connection.invalidateStateOnEach(scope)
 		state.videoSize.invalidateStateOnEach(scope)
 		state.speed.invalidateStateOnEach(scope)
 		state.playbackOrder.invalidateStateOnEach(scope)
@@ -50,6 +52,13 @@ internal class MediaSessionPlayer(
 	) = onEach {
 		withContext(Dispatchers.Main) { invalidateState() }
 	}.launchIn(scope)
+
+	/**
+	 * The stream failed for want of a network and is tried again: it goes on by itself, so it still
+	 * wants to play. Told as ended, Android drops the pause key and the film cannot be kept paused.
+	 */
+	private val isWaitingForConnection
+		get() = state.playState.value == PlayState.ERROR && state.connection.value == ConnectionState.WAITING
 
 	override fun getState(): State = State.Builder().apply {
 		setAvailableCommands(Commands.Builder().apply {
@@ -112,7 +121,8 @@ internal class MediaSessionPlayer(
 					PlayState.STOPPED -> STATE_IDLE
 					PlayState.PLAYING -> STATE_READY
 					PlayState.PAUSED -> STATE_READY
-					PlayState.ERROR -> STATE_ENDED
+					// Not ended: the play key starts an ended film from its beginning
+					PlayState.ERROR -> if (isWaitingForConnection) STATE_BUFFERING else STATE_IDLE
 				})
 
 				setCurrentMediaItemIndex(if (previous == null || playlist.size <= 1) 0 else 1)
@@ -125,7 +135,7 @@ internal class MediaSessionPlayer(
 		setContentPositionMs { state.positionInfo.active.inWholeMilliseconds }
 		setContentBufferedPositionMs { state.positionInfo.buffer.inWholeMilliseconds }
 
-		setPlayWhenReady(state.playState.value == PlayState.PLAYING, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+		setPlayWhenReady(state.playState.value == PlayState.PLAYING || isWaitingForConnection, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
 		setPlaybackParameters(PlaybackParameters(state.speed.value))
 		setShuffleModeEnabled(state.playbackOrder.value != PlaybackOrder.DEFAULT)
 		setRepeatMode(if (state.repeatMode.value == RepeatMode.NONE) REPEAT_MODE_OFF else REPEAT_MODE_ALL)
