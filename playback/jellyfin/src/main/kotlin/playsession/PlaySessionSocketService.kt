@@ -7,7 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import org.jellyfin.playback.core.model.PlayState
+import org.jellyfin.playback.core.pauseOrUnpause
 import org.jellyfin.playback.core.plugin.PlayerService
 import org.jellyfin.playback.core.queue.queue
 import org.jellyfin.sdk.api.client.ApiClient
@@ -49,10 +49,7 @@ class PlaySessionSocketService(
 
 					PlaystateCommand.REWIND -> state.rewind()
 					PlaystateCommand.FAST_FORWARD -> state.fastForward()
-					PlaystateCommand.PLAY_PAUSE -> when (state.playState.value) {
-						PlayState.PLAYING -> state.pause()
-						else -> state.unpause()
-					}
+					PlaystateCommand.PLAY_PAUSE -> state.pauseOrUnpause()
 
 					// Do nothing
 					null -> Unit

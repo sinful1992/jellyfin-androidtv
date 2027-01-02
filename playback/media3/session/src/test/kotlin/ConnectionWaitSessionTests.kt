@@ -1,10 +1,15 @@
 package org.jellyfin.playback.media3.session
 
+import android.content.Intent
+import android.media.session.MediaSessionManager
 import android.os.Looper
+import android.os.Process
+import android.view.KeyEvent
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.session.MediaSession
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -37,6 +42,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
+import android.media.session.MediaSession as PlatformSession
 
 /**
  * Task 297: pause did nothing while the film waited for the network, and it went on by itself later.
@@ -96,9 +103,76 @@ class ConnectionWaitSessionTests {
 		assertTrue(offersPause)
 		tell(PlayState.ERROR, ConnectionState.WAITING)
 		assertTrue(offersPause)
-		assertEquals(Player.STATE_BUFFERING, player.playbackState)
+		assertEquals(Player.STATE_READY, player.playbackState)
 		player.pause()
 		verify(exactly = 1) { backend.pause() }
+	}
+
+	/** Looks for the framework's own session behind media3's, whose callback is where Android delivers a key. */
+	private fun platformSession(from: Any): PlatformSession {
+		val seen = mutableSetOf<Int>()
+		fun search(value: Any, depth: Int): PlatformSession? {
+			if (value is PlatformSession) return value
+			if (depth == 0 || !value.javaClass.name.startsWith("androidx.media3.session") || !seen.add(System.identityHashCode(value))) return null
+			return generateSequence<Class<*>>(value.javaClass) { it.superclass }
+				.takeWhile { it.name.startsWith("androidx.media3.session") }
+				.flatMap { it.declaredFields.asSequence() }
+				.filter { !it.type.isPrimitive }
+				.firstNotNullOfOrNull { field ->
+					field.isAccessible = true
+					field.get(value)?.let { search(it, depth - 1) }
+				}
+		}
+		return requireNotNull(search(from, 6))
+	}
+
+	/** The key as Android hands it to the session, which decides there whether it means anything. */
+	private fun press(session: MediaSession, keyCode: Int) {
+		val platform = platformSession(session)
+		val sender = MediaSessionManager.RemoteUserInfo(RuntimeEnvironment.getApplication().packageName, Process.myPid(), Process.myUid())
+		val dispatch = PlatformSession::class.java
+			.getDeclaredMethod("dispatchMediaButton", MediaSessionManager.RemoteUserInfo::class.java, Intent::class.java)
+			.apply { isAccessible = true }
+		for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+			dispatch.invoke(platform, sender, Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(action, keyCode)))
+			settle()
+		}
+		// The play/pause key waits for a second press before it acts
+		ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+		settle()
+	}
+
+	private fun pressed(keyCode: Int, playState: PlayState, connection: ConnectionState) {
+		val session = MediaSession.Builder(RuntimeEnvironment.getApplication(), player).setId("key $keyCode").build()
+		try {
+			tell(playState, connection)
+			press(session, keyCode)
+		} finally {
+			session.release()
+		}
+	}
+
+	@Test
+	fun `both pause keys of a remote pause, in the wait as in a playing film`() {
+		var presses = 0
+		for (keyCode in listOf(KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) {
+			pressed(keyCode, PlayState.PLAYING, ConnectionState.CONNECTED)
+			verify(exactly = ++presses) { backend.pause() }
+			pressed(keyCode, PlayState.PLAYING, ConnectionState.WAITING)
+			verify(exactly = ++presses) { backend.pause() }
+			pressed(keyCode, PlayState.ERROR, ConnectionState.WAITING)
+			verify(exactly = ++presses) { backend.pause() }
+		}
+		verify(exactly = 0) { backend.play() }
+	}
+
+	@Test
+	fun `both play keys of a remote try again after the last try, at the same place`() {
+		pressed(KeyEvent.KEYCODE_MEDIA_PLAY, PlayState.ERROR, ConnectionState.LOST)
+		pressed(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, PlayState.ERROR, ConnectionState.LOST)
+		verify(exactly = 2) { backend.play() }
+		verify(exactly = 0) { backend.pause() }
+		verify(exactly = 0) { backend.seekTo(any()) }
 	}
 
 	@Test

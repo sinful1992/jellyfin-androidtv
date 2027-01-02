@@ -22,6 +22,7 @@ import org.jellyfin.playback.core.PlaybackManager
 import org.jellyfin.playback.core.mediastream.selectAudioStream
 import org.jellyfin.playback.core.mediastream.selectSubtitleStream
 import org.jellyfin.playback.core.model.PlayState
+import org.jellyfin.playback.core.pauseOrUnpause
 import org.jellyfin.playback.core.queue.queue
 import org.jellyfin.androidtv.util.PlaybackHelper
 import org.jellyfin.sdk.api.client.ApiClient
@@ -212,10 +213,7 @@ class SocketHandler(
 					PlaystateCommand.STOP -> state.stop()
 					PlaystateCommand.PAUSE -> state.pause()
 					PlaystateCommand.UNPAUSE -> state.unpause()
-					// The player has no combined toggle, so it is resolved here from the state.
-					PlaystateCommand.PLAY_PAUSE -> {
-						if (state.playState.value == PlayState.PLAYING) state.pause() else state.unpause()
-					}
+					PlaystateCommand.PLAY_PAUSE -> state.pauseOrUnpause()
 
 					PlaystateCommand.NEXT_TRACK -> playbackManager.queue.next()
 					PlaystateCommand.PREVIOUS_TRACK -> playbackManager.queue.previous()

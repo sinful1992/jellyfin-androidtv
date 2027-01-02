@@ -57,6 +57,16 @@ interface PlayerState {
 	fun setRepeatMode(mode: RepeatMode)
 }
 
+/**
+ * Playing, or stopped for want of a network and tried again by itself. Either way it is a pause that
+ * keeps it from going on.
+ */
+val PlayerState.isPlayingOrWaiting: Boolean
+	get() = playState.value == PlayState.PLAYING || (playState.value == PlayState.ERROR && connection.value == ConnectionState.WAITING)
+
+/** What one key or button for both does. */
+fun PlayerState.pauseOrUnpause() = if (isPlayingOrWaiting) pause() else unpause()
+
 class MutablePlayerState(
 	private val options: PlaybackManagerOptions,
 	private val backendService: BackendService,
